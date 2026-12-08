@@ -57,8 +57,8 @@ variable "prefix_delegation" {
   default     = true
 }
 
-variable "node_max_pods" {
-  description = "kubelet maxPods on every node; null leaves the default (the ENI formula without prefix delegation). See docs/adr/0007."
+variable "system_max_pods" {
+  description = "kubelet maxPods on the system node; null leaves the default. Karpenter's nodes get theirs from the EC2NodeClass (docs/adr/0007)."
   type        = number
   default     = null
 }

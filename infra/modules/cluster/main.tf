@@ -100,7 +100,7 @@ locals {
   # every extend and roll the node.
   node_tags = { Project = var.project_tag }
 
-  node_config = var.node_max_pods == null ? null : <<-EOT
+  node_config = var.system_max_pods == null ? null : <<-EOT
     MIME-Version: 1.0
     Content-Type: multipart/mixed; boundary="//"
 
@@ -113,7 +113,7 @@ locals {
     spec:
       kubelet:
         config:
-          maxPods: ${var.node_max_pods}
+          maxPods: ${var.system_max_pods}
 
     --//--
   EOT

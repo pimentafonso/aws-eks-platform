@@ -57,7 +57,13 @@ variable "prefix_delegation" {
 }
 
 variable "node_max_pods" {
-  description = "kubelet maxPods on every node; null keeps the ENI formula (docs/adr/0007)."
+  description = "kubelet maxPods on Karpenter's nodes, set in the EC2NodeClass; null keeps the ENI formula (docs/adr/0007)."
+  type        = number
+  default     = 30
+}
+
+variable "system_max_pods" {
+  description = "kubelet maxPods on the system node. Separate from node_max_pods so that measuring Karpenter's nodes does not roll the system node."
   type        = number
   default     = 30
 }

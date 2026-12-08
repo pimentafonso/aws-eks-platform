@@ -28,7 +28,7 @@ module "cluster" {
   api_allowed_cidrs  = var.api_allowed_cidrs
   enabled_log_types  = var.enabled_log_types
   prefix_delegation  = var.prefix_delegation
-  node_max_pods      = var.node_max_pods
+  system_max_pods    = var.system_max_pods
 }
 
 # -----------------------------------------------------------------------------
