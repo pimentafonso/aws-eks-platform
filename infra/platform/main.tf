@@ -61,7 +61,11 @@ resource "helm_release" "karpenter" {
     }
   })]
 
-  depends_on = [module.cluster]
+  # The network too, so that destroy removes the releases before the routes:
+  # Karpenter needs egress to AWS's APIs to finish the EC2NodeClass's
+  # finalizer. Without this, M2's first destroy removed the public route in
+  # parallel and the uninstall timed out (docs/adr/0008, How it held up).
+  depends_on = [module.cluster, module.network]
 }
 
 resource "helm_release" "karpenter_nodes" {
