@@ -1,0 +1,19 @@
+#!/bin/bash
+# NAT instance on Amazon Linux 2023: forward IPv4 from the VPC and masquerade
+# it behind the instance's public address. From aws-hub-spoke-network-lab
+# (infra/lab/templates/nat-instance.sh), with the VPC range as a parameter.
+set -euo pipefail
+
+cat >/etc/sysctl.d/90-nat.conf <<'CONF'
+net.ipv4.ip_forward = 1
+CONF
+sysctl --system >/dev/null
+
+dnf install -y -q iptables-services
+iface=$(ip route show default | awk '{print $5; exit}')
+iptables -t nat -F POSTROUTING
+iptables -t nat -A POSTROUTING -o "$iface" -s ${vpc_cidr} -j MASQUERADE
+iptables -F FORWARD
+iptables -P FORWARD ACCEPT
+service iptables save
+systemctl enable --now iptables
