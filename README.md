@@ -7,7 +7,8 @@ runs on EKS (Karpenter, Argo CD, the AWS Load Balancer Controller, RDS), and
 deploy time, scaling speed, failure behaviour, operational effort and cost are
 measured against the same app on ECS.
 
-> **Status:** M0 done (8 December 2026). Nothing is deployed. The
+> **Status:** M1 done (8 December 2026). Only the always-on account root
+> is deployed (about $0 a month, below). The
 > summary for reviewers (problem, diagram, three measured results, billed
 > cost, ADRs) replaces this note when M6 is done.
 
@@ -29,8 +30,8 @@ with a destroy and a leftover check.
 
 | | Milestone | Status |
 |---|---|---|
-| M0 | Repository bootstrap; Free plan checks, results in [measurements](docs/measurements.md) | done: checks run 8 Dec, about $0.04 estimated, bill to follow |
-| M1 | Account root: state bucket, GitHub plan role in a permissions boundary, budget, reaper | |
+| M0 | Repository bootstrap; Free plan checks, results in [measurements](docs/measurements.md) | done: checks run 8 Dec, about $0.04 estimated; credits fell $0.05 that day, Cost Explorer not yet showing it |
+| M1 | Account root: state bucket, GitHub plan role in a permissions boundary, budget, reaper | done 8 Dec: applied in 30 s, no refusals; reaper released a test Elastic IP 9 min 23 s after expiry; about $0.01 |
 | M2 | VPC and EKS with access entries, Pod Identity and Karpenter; apply and destroy times; reaper test on a forgotten cluster | |
 | M3 | The app through Argo CD behind an ALB, with RDS; p50/p95/p99 latency with k6 | |
 | M4 | Failure and scaling tests, and Karpenter's pending-pod-to-ready-node time | |
@@ -59,13 +60,13 @@ The plan ends on **25 April 2027**, or sooner if the credits ($192.05 on
 
 ```
 app/                Node.js notes API, copied from aws-ha-web-platform (see app/README.md)
-infra/account/      M1: always-on account root
+infra/account/      always-on account root: boundary, plan role, alerts, budget, reaper
 infra/platform/     M2: session-only platform root
 infra/modules/      network, cluster, data, observability
 k8s/                what Argo CD syncs into the cluster
 loadtest/           k6 latency script, the same as the HA platform's
 scripts/            deploy, destroy, checks and lint scripts
-src/reaper/         M1: TTL reaper Lambda function
+src/reaper/         TTL reaper Lambda function
 tests/unit/         Python unit tests
 docs/               measurements, write-up, runbook, diagram
 docs/adr/           architecture decision records
@@ -83,6 +84,54 @@ python -m venv .venv && .venv/Scripts/python -m pip install -r requirements-dev.
 pip install --user -r scripts/requirements-lint.txt   # separately: Checkov and pytest conflict
 bash scripts/lint.sh
 docker compose up -d --wait && (cd app && npm ci && npm test)
+```
+
+## The always-on account root
+
+`infra/account` stays deployed between sessions. It holds the permissions
+boundary every role in this project carries, the read-only role pull
+requests plan with, the alert topic, the budget, and the TTL reaper
+([ADR 0002](docs/adr/0002-session-only-platform-and-safety-net.md),
+[ADR 0003](docs/adr/0003-state-and-github-access.md)).
+
+**What it costs.** List prices for eu-west-1 from the AWS Price List, read
+on 8 December 2026, for a month of 2,920 reaper runs of about 3 s at 256 MB:
+
+| Item | List price | A month |
+|---|---|---|
+| Lambda (arm64) | $0.20 per million requests, $0.0000133334 per GB-s | about $0.03 (2,920 requests, ~2,200 GB-s) |
+| EventBridge Scheduler | first 14 million invocations free | $0 |
+| SNS topic and email | first 1 million requests and 1,000 emails free | $0 |
+| CloudWatch Logs, 30 days | $0.57 per GB ingested, $0.03 per GB-month | under $0.001 (~1.5 MB) |
+| AWS Budgets, no actions | $0.00 per budget-day | $0 |
+| IAM roles and policies | free | $0 |
+| S3 state bucket | $0.023 per GB-month, $0.005 per 1,000 PUT/LIST | under $0.01 |
+
+About **$0.04 a month at list price**, and $0 for Lambda once its always-free
+tier (1 million requests and 400,000 GB-s a month, from the Lambda pricing
+page; the Price List does not carry it) is applied. On the Free plan any
+charge comes out of the credits.
+
+**Setting it up**, once per account, as an administrator:
+
+```sh
+export AWS_PROFILE=<admin profile>
+bash scripts/bootstrap-state.sh                         # state bucket
+ALERT_EMAIL=<address> bash scripts/account.sh apply     # boundary, plan role, reaper, budget
+```
+
+Then confirm the SNS subscription email. The budget filters on the `Project`
+cost allocation tag, which is already active in this account. Pull requests
+plan with the repository secrets `AWS_ACCOUNT_ID` and `ALERT_EMAIL`.
+
+**The reaper** runs every 15 minutes and deletes this project's billable
+resources once their `ExpiresAt` tag (or their cluster's) has passed, or 10
+hours after they were created. It can only delete what carries
+`Project=aws-eks-platform`. It also runs locally:
+
+```sh
+.venv/Scripts/python src/reaper/handler.py --list      # every billable project resource
+.venv/Scripts/python src/reaper/handler.py --dry-run   # what a run would delete now
 ```
 
 ## Decisions

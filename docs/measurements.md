@@ -106,3 +106,80 @@ Credits read **$192.05** before the session (11:31 UTC) and the same after
 prices above the session should cost about **$0.04**: 20 minutes of control
 plane (11:35 to 11:55) at $0.10 an hour, plus about 3 instance-minutes. The
 billed figure from Cost Explorer will be added here once it is final.
+
+**Update, 8 December 17:56 UTC.** One Cost Explorer query
+(`get-cost-and-usage`, 8 December, `UnblendedCost`, record type `Usage`,
+filtered on `Project=aws-eks-platform`, grouped by usage type; $0.01) still
+returned **$0.00**, marked estimated: the session's usage had not reached
+Cost Explorer six hours later. The credit balance had fallen from $192.05 to
+**$192.00** before 17:53 UTC, $0.05 against the $0.04 estimate, though the
+balance is not broken down by project. The billed figure is still to come.
+
+## M1: account root, 8 December 2026
+
+### List prices
+
+AWS Price List API, eu-west-1, read on 8 December 2026:
+
+| Item | Price |
+|---|---|
+| Lambda, arm64 | $0.20 per million requests; $0.0000133334 per GB-s (first 7.5 billion GB-s) |
+| EventBridge Scheduler | $0 for the first 14 million invocations a month, then $1.00 per million |
+| SNS | first 1 million requests and 1,000 email notifications a month free |
+| CloudWatch Logs | $0.57 per GB ingested; $0.03 per GB-month stored |
+| KMS requests (the AWS managed SNS key) | $0.03 per 10,000 |
+| AWS Budgets | $0.00 per budget-day (only action-enabled budgets past 62 budget-days are charged) |
+| S3 Standard | $0.023 per GB-month; $0.005 per 1,000 PUT/LIST; $0.004 per 10,000 GET |
+| Public IPv4 address, idle or in use | $0.005 per hour |
+| Cost Explorer API | $0.01 per request |
+
+### Apply
+
+Credits before: **$192.00** (read before 17:53 UTC).
+
+| Step | Started (UTC) | Took | Result |
+|---|---|---|---|
+| `scripts/bootstrap-state.sh` | 17:53:11 | 18.7 s | bucket created |
+| `scripts/account.sh plan` | 17:54 | | 17 to add |
+| `scripts/account.sh apply` | 17:54:37 | 30 s | 17 added; slowest were the Lambda function (15 s) and the budget (10 s) |
+
+No refusals: the Free plan accepted the IAM roles and policies, the SNS
+topic and email subscription, the budget, the Lambda function (arm64,
+Python 3.13), the log group and the EventBridge Scheduler schedule.
+
+### The reaper's permissions
+
+The IAM policy simulator, on the deployed role with its boundary
+([report](results/m1-reaper-policy-2026-12-08.md)): `eks:DeleteCluster`,
+`eks:DeleteNodegroup`, `eks:DeleteFargateProfile`, `rds:DeleteDBInstance`,
+`elasticloadbalancing:DeleteLoadBalancer`, `ec2:TerminateInstances`,
+`ec2:ReleaseAddress` and `ec2:DeleteNatGateway` are allowed on a resource
+tagged `Project=aws-eks-platform` and implicitly denied on one tagged with
+another project. The simulator does not show that each service sends the
+tag at request time; the M2 and M3 real tests do.
+
+### Reaper test: one Elastic IP
+
+([report](results/m1-reaper-eip-2026-12-08.md)) One unassociated Elastic IP
+tagged with the project and an `ExpiresAt` of 18:00:59 UTC, left to the
+schedule. The reaper's run at 18:10:18 released it at **18:10:21.7, 9 min 23 s
+after expiry**, in one pass with no errors. The wait for the schedule was 9
+min 19 s of that. A run with nothing to delete takes 2.9 s; this one took
+3.8 s. The lab's equivalent test on 18 November took 9 min 45 s.
+
+What this test shows: the deployed function runs, its schedule fires, it
+reads every service it covers without an access error, and it deletes an
+expired resource of its own project. What it does not show: deleting an
+EKS cluster, Karpenter nodes, controller load balancers or an RDS instance
+against real AWS. Moto covers those in the unit tests, and the M2 test on a
+forgotten cluster is the real one.
+
+### Leftovers and spend
+
+Leftover check at 18:10:48 UTC: nothing billable
+([report](results/m1-leftovers-2026-12-08.md)). The Resource Groups Tagging
+API still listed the two M0 check instances, which EC2 no longer knows.
+
+Credits after: **$192.00**. Expected spend for the session: about
+**$0.011**, the Cost Explorer query ($0.01) and the Elastic IP for 14.4
+minutes ($0.0012); the account root itself is within free tiers.
