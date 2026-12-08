@@ -7,6 +7,9 @@ REGION=${AWS_REGION:-eu-west-1}
 PROJECT=aws-eks-platform
 PROJECT_PREFIX=eksp
 export AWS_REGION=$REGION AWS_DEFAULT_REGION=$REGION
+# Git Bash rewrites arguments that look like paths (/aws/eks became C:/...),
+# which broke a CLI call in the M0 checks.
+export MSYS_NO_PATHCONV=1
 
 # The Windows AWS CLI ends text output with CRLF, and Bash keeps the CR
 # (it broke a Route 53 change batch in aws-ha-web-platform). Every call

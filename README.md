@@ -7,7 +7,7 @@ runs on EKS (Karpenter, Argo CD, the AWS Load Balancer Controller, RDS), and
 deploy time, scaling speed, failure behaviour, operational effort and cost are
 measured against the same app on ECS.
 
-> **Status:** M0 in progress (8 December 2026). Nothing is deployed. The
+> **Status:** M0 done (8 December 2026). Nothing is deployed. The
 > summary for reviewers (problem, diagram, three measured results, billed
 > cost, ADRs) replaces this note when M6 is done.
 
@@ -29,7 +29,7 @@ with a destroy and a leftover check.
 
 | | Milestone | Status |
 |---|---|---|
-| M0 | Repository bootstrap; Free plan checks, results in [measurements](docs/measurements.md) | in progress: account facts read, billable checks next |
+| M0 | Repository bootstrap; Free plan checks, results in [measurements](docs/measurements.md) | done: checks run 8 Dec, about $0.04 estimated, bill to follow |
 | M1 | Account root: state bucket, GitHub plan role in a permissions boundary, budget, reaper | |
 | M2 | VPC and EKS with access entries, Pod Identity and Karpenter; apply and destroy times; reaper test on a forgotten cluster | |
 | M3 | The app through Argo CD behind an ALB, with RDS; p50/p95/p99 latency with k6 | |
@@ -39,16 +39,21 @@ with a destroy and a leftover check.
 
 ## What the Free plan allows
 
-Checked on 8 December 2026 ([raw report](docs/results/m0-freeplan-checks-2026-12-08.md)):
+Tested on 8 December 2026, each with the smallest test that answers the
+question ([measurements](docs/measurements.md#m0-free-plan-checks-8-december-2026),
+[ADR 0004](docs/adr/0004-free-plan-refusals.md)):
 
-- **Plan end:** 25 April 2027, with $192.05 of credits left. Every milestone
-  is planned to finish well before then.
-- **Graviton instance types:** only `t4g.micro` (1 GiB) and `t4g.small`
-  (2 GiB) are Free Tier eligible.
-- **EKS Auto Mode** lists no management price for `t4g.micro` or `t4g.small`
-  in the AWS Price List; its smallest Graviton size is `t4g.medium`, which is
-  not Free Tier eligible.
-- Cluster creation, instance launches, Spot and FIS: to be tested.
+| | Result | How the design changed |
+|---|---|---|
+| EKS cluster | allowed | |
+| EKS Auto Mode | cluster allowed, but **no node can launch**: `t4g.small` is not an Auto Mode type, and `t4g.medium` is refused as `FreeTierIneligible` | self-managed Karpenter |
+| Graviton types | `t4g.micro` and `t4g.small` only | nodes are `t4g.small` |
+| Spot | allowed | Spot with On-Demand fallback |
+| FIS | refused: `SubscriptionRequiredException` | node loss simulated with `aws ec2 terminate-instances` |
+| Managed Argo CD | not tested: needs IAM Identity Center, which ends the Free plan | self-hosted Argo CD |
+
+The plan ends on **25 April 2027**, or sooner if the credits ($192.05 on
+8 December) run out; the milestones are planned to finish well before then.
 
 ## Repository layout
 

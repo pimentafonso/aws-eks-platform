@@ -1,0 +1,46 @@
+# t4g.small, applied 11:45:47 UTC
+LAST SEEN   TYPE      REASON                      OBJECT                    MESSAGE
+6m8s        Normal    ValidationSucceeded         nodepool/system           Status condition transitioned, Type: ValidationSucceeded, Status: Unknown -> True, Reason: ValidationSucceeded
+6m8s        Normal    Ready                       nodepool/system           Status condition transitioned, Type: Ready, Status: Unknown -> False, Reason: UnhealthyDependents, Message: NodeClassReady=False
+6m8s        Normal    NodeClassReady              nodepool/system           Status condition transitioned, Type: NodeClassReady, Status: Unknown -> False, Reason: NodeClassReadinessUnknown, Message: Node Class Readiness Unknown
+6m5s        Normal    SecurityGroupsReady         nodeclass/default         Status condition transitioned, Type: SecurityGroupsReady, Status: Unknown -> True, Reason: SecurityGroupsReady
+6m5s        Normal    InstanceProfileReady        nodeclass/default         Status condition transitioned, Type: InstanceProfileReady, Status: Unknown -> True, Reason: InstanceProfileReady
+6m5s        Normal    SubnetsReady                nodeclass/default         Status condition transitioned, Type: SubnetsReady, Status: Unknown -> True, Reason: SubnetsReady
+5m57s       Normal    Finalized                   nodeclass/default         Finalized eks.amazonaws.com/termination
+5m56s       Normal    ValidationSucceeded         nodeclass/default         Status condition transitioned, Type: ValidationSucceeded, Status: Unknown -> True, Reason: ValidationSucceeded
+5m56s       Normal    Ready                       nodeclass/default         Status condition transitioned, Type: Ready, Status: Unknown -> True, Reason: Ready
+5m56s       Normal    NodeClassReady              nodepool/system           Status condition transitioned, Type: NodeClassReady, Status: False -> True, Reason: NodeClassReady
+5m56s       Normal    Ready                       nodepool/system           Status condition transitioned, Type: Ready, Status: False -> True, Reason: Ready
+4m26s       Normal    Ready                       nodepool/freeplan-check   Status condition transitioned, Type: Ready, Status: Unknown -> True, Reason: Ready
+4m26s       Normal    NodeClassReady              nodepool/freeplan-check   Status condition transitioned, Type: NodeClassReady, Status: Unknown -> True, Reason: NodeClassReady
+4m26s       Normal    ValidationSucceeded         nodepool/freeplan-check   Status condition transitioned, Type: ValidationSucceeded, Status: Unknown -> True, Reason: ValidationSucceeded
+4m24s       Warning   FailedScheduling            pod/freeplan-check        Failed to schedule pod, did not tolerate taint (taint=CriticalAddonsOnly:NoSchedule)
+64s         Warning   NoCompatibleInstanceTypes   nodepool/freeplan-check   NodePool requirements filtered out all compatible available instance types
+27s         Warning   FailedScheduling            pod/freeplan-check        no nodes available to schedule pods
+
+# t4g.medium, applied 11:50:25 UTC
+      type: Launched
+    - lastTransitionTime: "2026-12-08T11:51:52Z"
+      message: Node not registered with cluster
+      observedGeneration: 1
+7m41s       Normal    NodeClassReady                   nodepool/system                  Status condition transitioned, Type: NodeClassReady, Status: False -> True, Reason: NodeClassReady
+6m11s       Normal    ValidationSucceeded              nodepool/freeplan-check          Status condition transitioned, Type: ValidationSucceeded, Status: Unknown -> True, Reason: ValidationSucceeded
+6m11s       Normal    NodeClassReady                   nodepool/freeplan-check          Status condition transitioned, Type: NodeClassReady, Status: Unknown -> True, Reason: NodeClassReady
+6m9s        Warning   FailedScheduling                 pod/freeplan-check               Failed to schedule pod, did not tolerate taint (taint=CriticalAddonsOnly:NoSchedule)
+2m49s       Warning   NoCompatibleInstanceTypes        nodepool/freeplan-check          NodePool requirements filtered out all compatible available instance types
+2m12s       Warning   FailedScheduling                 pod/freeplan-check               no nodes available to schedule pods
+98s         Normal    Ready                            nodepool/freeplan-check          Status condition transitioned, Type: Ready, Status: Unknown -> True, Reason: Ready
+98s         Normal    Ready                            nodepool/freeplan-check          Status condition transitioned, Type: Ready, Status: True -> Unknown, Reason: ReconcilingDependents, Message: ValidationSucceeded=True
+96s         Normal    Nominated                        pod/freeplan-check               Pod should schedule on: nodeclaim/freeplan-check-2h54v
+25s         Normal    Finalized                        nodeclaim                        Finalized karpenter.sh/termination
+25s         Warning   TerminationGracePeriodExpiring   nodeclaim/freeplan-check-2h54v   All pods will be deleted by 2026-12-09T11:51:43Z
+2s          Warning   FailedScheduling                 pod/freeplan-check               no nodes available to schedule pods
+
+# t4g.medium: NodeClaim conditions, from `kubectl get nodeclaims -o jsonpath=...` at about 11:51:55 UTC
+# (the grep above caught the wrong lines; this is copied from that command's output in the session)
+freeplan-check-2gh2x
+  Initialized=Unknown AwaitingReconciliation: object is awaiting reconciliation
+  Launched=Unknown FreeTierIneligible: The specified instance type is not eligible for Free Tier
+  Registered=Unknown NodeNotFound: Node not registered with cluster
+  Ready=Unknown ReconcilingDependents: Initialized=Unknown, Launched=Unknown, Registered=Unknown
+# Karpenter kept recreating the NodeClaim (2h54v, then 2gh2x, 4 s old when read). No instance was launched.
