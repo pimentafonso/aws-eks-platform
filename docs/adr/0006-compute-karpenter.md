@@ -44,10 +44,14 @@ real delete path for node groups, which so far only moto has seen.
 **Controller.** A managed node group of **one On-Demand `t4g.small`**
 (AL2023, arm64), labelled `eksp/role=system`. Karpenter's controller (one
 replica, since there is one node) and CoreDNS run there. Karpenter's own
-affinity keeps it off the nodes it launches. The node group uses a launch
-template whose tag specifications put `Project` and `ExpiresAt` on its
-instances and volumes: the node group's own tags, from Terraform's
-`default_tags`, do not reach them.
+affinity keeps it off the nodes it launches. The node is tainted
+`CriticalAddonsOnly`, so everything else goes to Karpenter's nodes. The node
+group uses a launch template whose tag specifications put `Project` on its
+instances, volumes and network interfaces: the node group's own tags, from
+Terraform's `default_tags`, do not reach them. They carry no `ExpiresAt`:
+it would change the launch template on every `extend` and roll the node,
+so they take the cluster's through `eks:cluster-name`, as Karpenter's nodes
+do.
 
 **Nodes.** One `NodePool`, `general`:
 
