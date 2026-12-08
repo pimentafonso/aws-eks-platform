@@ -125,7 +125,7 @@ destroy() {
     # refresh them without one.
     local release
     for release in helm_release.karpenter_nodes helm_release.karpenter; do
-      if terraform -chdir=infra/platform state list "$release" | grep -q .; then
+      if terraform -chdir=infra/platform state list "$release" 2>/dev/null | grep -q .; then
         terraform -chdir=infra/platform state rm "$release"
       fi
     done
