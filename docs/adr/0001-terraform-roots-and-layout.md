@@ -55,4 +55,25 @@ repository.
 
 ## How it held up
 
-To be filled in after M2.
+**M2, 8 December 2026: Karpenter arrives before Argo CD.** Argo CD comes in
+M3, but M2 needs Karpenter running. So in M2 Terraform installs two Helm
+releases with its Helm provider, which needs no local `helm` binary and
+nothing in CI beyond Terraform:
+
+- Karpenter's controller, from its OCI chart on `public.ecr.aws`;
+- `k8s/platform/karpenter-nodes`, a small local chart holding the
+  `NodePool` and `EC2NodeClass`.
+
+`kubernetes_manifest` was rejected: it reads the cluster's API at plan time,
+so neither the first apply nor a CI plan with no cluster could plan it.
+Bringing the Argo CD bootstrap forward into M2 was rejected too: it would
+pull M3's scope (repository access, the app of apps) into a milestone about
+the network and nodes.
+
+In M3 the node chart moves to an Argo CD Application at the same path,
+which is why it is a chart under `k8s/`. The controller stays in Terraform:
+it launches the nodes Argo CD itself runs on, so on a fresh cluster Argo CD
+could not install it. That leaves two in-cluster components in Terraform
+(Karpenter and Argo CD), not one.
+
+To be completed with how the install behaved once deployed.
