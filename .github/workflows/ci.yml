@@ -73,6 +73,21 @@ jobs:
           cache: pip
           cache-dependency-path: scripts/requirements-lint.txt
       - run: pip install -r scripts/requirements-lint.txt
+      # Helm renders the charts under k8s/ so they can be checked; nothing
+      # deploys with it (Terraform's Helm provider does that).
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+      - name: Install kubeconform
+        env:
+          VERSION: v0.8.0
+          SHA256: 9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
+        run: |
+          curl -fsSL -o kubeconform.tar.gz \
+            "https://github.com/yannh/kubeconform/releases/download/${VERSION}/kubeconform-linux-amd64.tar.gz"
+          echo "${SHA256}  kubeconform.tar.gz" | sha256sum -c -
+          tar -xzf kubeconform.tar.gz -C "$RUNNER_TEMP" kubeconform
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       # tflint --init downloads the AWS ruleset from GitHub; the token avoids
       # the anonymous API rate limit.
       - run: bash scripts/lint.sh

@@ -41,16 +41,41 @@ if need checkov; then
   if find infra -name '*.tf' | grep -q .; then
     checkov --quiet --framework terraform -d infra
   fi
-  if find k8s -name '*.yaml' | grep -q .; then
-    checkov --quiet --framework kubernetes -d k8s
-  fi
   checkov --quiet --framework github_actions -d .github/workflows
 fi
 
-# Kubernetes manifests against the schemas of the cluster's version.
-if find k8s -name '*.yaml' | grep -q . && need kubeconform; then
-  kubeconform -strict -summary -ignore-missing-schemas \
-    -kubernetes-version "${K8S_VERSION:-1.37.0}" k8s
+# Kubernetes manifests: plain YAML under k8s/, plus every Helm chart under
+# k8s/ rendered with the values the platform must set. Charts are rendered
+# first because their templates are not valid YAML.
+rendered=$(mktemp -d)
+trap 'rm -rf "$rendered"' EXIT
+while IFS= read -r file; do
+  mkdir -p "$rendered/$(dirname "$file")"
+  cp "$file" "$rendered/$file"
+done < <(find k8s -name '*.yaml' -not -path '*/templates/*' -not -name Chart.yaml -not -name values.yaml)
+
+lint_values=(--set clusterName=eksp-lint --set instanceProfile=eksp-lint --set securityGroupId=sg-0123456789abcdef0)
+charts=$(find k8s -name Chart.yaml -exec dirname {} \;)
+if [ -n "$charts" ] && need helm; then
+  for chart in $charts; do
+    helm lint --strict "$chart" "${lint_values[@]}"
+    mkdir -p "$rendered/$chart"
+    helm template lint "$chart" "${lint_values[@]}" >"$rendered/$chart/rendered.yaml"
+  done
+fi
+
+if find "$rendered" -name '*.yaml' | grep -q .; then
+  if need checkov; then
+    checkov --quiet --framework kubernetes -d "$rendered"
+  fi
+  # Against the schemas of the cluster's version; Karpenter's custom
+  # resources against the community CRD catalogue.
+  if need kubeconform; then
+    kubeconform -strict -summary \
+      -schema-location default \
+      -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+      -kubernetes-version "${K8S_VERSION:-1.37.0}" "$rendered"
+  fi
 fi
 
 if need ruff; then
