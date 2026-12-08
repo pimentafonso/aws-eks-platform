@@ -1,0 +1,32 @@
+apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata:
+  name: default
+spec:
+  amiSelectorTerms:
+    - alias: al2023@latest
+  # Made by Terraform, so Karpenter needs no IAM write permissions.
+  instanceProfile: {{ required "instanceProfile is required" .Values.instanceProfile | quote }}
+  subnetSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: {{ required "clusterName is required" .Values.clusterName | quote }}
+  securityGroupSelectorTerms:
+    - id: {{ required "securityGroupId is required" .Values.securityGroupId | quote }}
+  metadataOptions:
+    httpEndpoint: enabled
+    httpProtocolIPv6: disabled
+    httpPutResponseHopLimit: 1
+    httpTokens: required
+  blockDeviceMappings:
+    - deviceName: /dev/xvda
+      ebs:
+        volumeSize: 20Gi
+        volumeType: gp3
+        encrypted: true
+        deleteOnTermination: true
+  {{- with .Values.maxPods }}
+  kubelet:
+    maxPods: {{ . }}
+  {{- end }}
+  tags:
+    Project: {{ .Values.projectTag | quote }}

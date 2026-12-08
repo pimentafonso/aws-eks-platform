@@ -1,0 +1,14 @@
+# Set by infra/platform in M2, by an Argo CD Application from M3.
+clusterName: ""
+instanceProfile: ""
+securityGroupId: ""
+# Every resource Karpenter creates carries this tag, so the reaper can delete
+# it. The expiry comes from the cluster (docs/adr/0002).
+projectTag: aws-eks-platform
+# The Free plan allows t4g.micro and t4g.small among Graviton types (docs/adr/0004).
+instanceTypes: [t4g.small]
+capacityTypes: [spot, on-demand]
+# kubelet maxPods; null keeps the ENI formula (docs/adr/0007).
+maxPods: null
+cpuLimit: "8"
+consolidateAfter: 1m
