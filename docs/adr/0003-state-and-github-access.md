@@ -45,4 +45,16 @@ network lab, exported credentials expired ten minutes into an apply.
 
 ## How it held up
 
-To be filled in after M1.
+**M1, 8 December 2026.** `bootstrap-state.sh` created the bucket in 19 s,
+and `account.sh apply` created the 17 account resources in 30 s from my
+laptop, with the profile refreshing its own credentials. The plan role was
+then used for real on pull request #2: GitHub's OIDC token with the
+immutable subject was accepted, Terraform read the state with `-lock=false`,
+and the plan reported **no changes**. That means the plan role can read
+everything the account root refreshes despite the guard rails, the alert
+address in the repository secret matches the one applied, and the reaper's
+zip hashes the same on Windows and on the Linux runner. The comment on the
+pull request listed no addresses or values, only "No changes".
+
+Not yet tested: a plan of `infra/platform`, which reads EKS, RDS and public
+SSM parameters through the same guard rails (M2).

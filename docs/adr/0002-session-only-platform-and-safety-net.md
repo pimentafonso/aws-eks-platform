@@ -46,6 +46,51 @@ an extension of the lab's:
 - Two reapers in one account are independent, because each acts only on
   its own `Project` tag.
 
+Added in M1, when the reaper was written:
+
+- **Expiry inherited from the cluster.** Karpenter's `EC2NodeClass` and the
+  controller's `--default-tags` live in `k8s/`, which Argo CD syncs from
+  git, so they can carry `Project` but not a session's `ExpiresAt`. Under
+  the lab's rule (no `ExpiresAt` means expired) every Karpenter node would
+  be deleted within 15 minutes of launch. So a resource with no `ExpiresAt`
+  of its own that names an `eksp*` cluster (`eks:eks-cluster-name`,
+  `elbv2.k8s.aws/cluster` or `eks:cluster-name`) takes the cluster's
+  `ExpiresAt`; once the cluster no longer exists, it has expired. The
+  10-hour cap still counts from the resource's own creation time.
+- **The cluster goes first, its nodes and load balancers after.** While
+  the cluster is running, Karpenter and the controller would replace what
+  the reaper deletes, so a cluster's resources wait (`held-by-cluster`)
+  until it is deleting or gone. The cluster's node groups and Fargate
+  profiles, which run those controllers, are deleted before the cluster.
+- **No `Project` tag, no delete.** An `eksp*` cluster's instance or load
+  balancer without the project tag (an `EC2NodeClass` that lost its tags,
+  say) is outside the reaper's permissions. Once expired it is listed in
+  the reaper's email as *delete by hand*, every run, until someone does.
+  Widening the conditions to the cluster tags was rejected: anyone can
+  name a cluster `eksp-something`.
+- **RDS** instances are deleted with `SkipFinalSnapshot` and
+  `DeleteAutomatedBackups`, so nothing is left billing for storage. The
+  reaper cannot turn deletion protection off, so the platform keeps it off
+  (M3); a protected instance shows up as an error in every email.
+- **ElastiCache** is left out until ADR 0011 decides whether the platform
+  uses it.
+- **Every delete is conditioned on the tag.** The AWS Service
+  Authorization Reference (read 8 December 2026) lists
+  `aws:ResourceTag/${TagKey}` for `eks:DeleteCluster`,
+  `eks:DeleteNodegroup`, `eks:DeleteFargateProfile` and
+  `rds:DeleteDBInstance`, so no EKS or RDS delete needed an exception. The
+  only unscoped EKS call is `eks:ListClusters`, which lists names; the
+  reaper then reads each cluster's tags with `eks:DescribeCluster`.
+- **Budget: $10 a month**, on the `Project` tag, before credits, emailing
+  at 50% and 100% actual and 100% forecast. A platform costs about $0.22 an
+  hour, so a month of sessions (M2 to M5, a few hours each) comes to about
+  $3 to $5. One platform forgotten until the 10-hour cap adds about $2.20,
+  which shows in the forecast. Spend past $10 in a month means the reaper
+  failed more than once. $10 is about 5% of the $192 of credits left on
+  8 December. Budgets without actions cost nothing (AWS Price List, 8
+  December 2026: $0.00 per budget-day). The ECS baseline in M4 carries the
+  HA platform's own tag, and its own budget.
+
 ## Consequences
 
 - Two copies of similar code to maintain. Bugs found here are not fixed in
@@ -55,7 +100,25 @@ an extension of the lab's:
   billable is measured and published, as in the lab.
 - Until M1 the reaper does not exist. The M0 Free plan checks run with every
   resource tagged and watched by hand, and end with a leftover check.
+- The budget sees only tagged costs. Anything Kubernetes creates without
+  the `Project` tag is invisible to it, as it is to the reaper; the
+  leftover check after each session looks by cluster name as well.
 
 ## How it held up
 
-To be filled in after the M2 reaper test.
+**M1, 8 December 2026.** The account root applied in 30 s with no Free plan
+refusal. The first scheduled run, 51 s later, read EC2, ELB, EKS and RDS
+without an access error. An Elastic IP tagged with the project and left to
+expire was released by the next scheduled run, 9 min 23 s after its expiry,
+in one 3.8 s pass
+([report](../results/m1-reaper-eip-2026-12-08.md)). The IAM policy simulator
+allows every delete on resources with the project's tag and denies it on
+another project's ([report](../results/m1-reaper-policy-2026-12-08.md)).
+
+That shows the schedule, the read permissions and the simplest delete. The
+new kinds (EKS clusters with node groups, Karpenter nodes held by their
+cluster, controller load balancers, RDS) are tested only against moto so
+far, and moto missed real problems in the lab twice. The test that counts
+is M2's forgotten cluster.
+
+To be completed after the M2 reaper test.
