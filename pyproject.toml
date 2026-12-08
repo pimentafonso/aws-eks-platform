@@ -1,0 +1,23 @@
+[project]
+name = "aws-eks-platform"
+version = "0.1.0"
+description = "Test, measurement and safety tooling for an EKS platform compared with ECS Fargate."
+requires-python = ">=3.13"
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+[tool.pytest.ini_options]
+pythonpath = ["scripts", "src"]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff.lint.isort]
+known-first-party = ["freeplan_checks", "leftovers"]

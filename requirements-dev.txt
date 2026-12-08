@@ -1,0 +1,5 @@
+# Local development and CI tests.
+boto3==1.44.5
+botocore[crt]==1.44.5
+moto[ec2,eks,iam]==5.2.5
+pytest==9.2.0
