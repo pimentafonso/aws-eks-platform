@@ -208,7 +208,7 @@ def pods_per_node(label: str, settle_s: int, directory: Path | None) -> int:
     running = sum(1 for p in pods if p["status"].get("phase") == "Running")
     pending = sum(1 for p in pods if p["status"].get("phase") == "Pending")
     on_node = get("pods", "--all-namespaces", "--field-selector", f"spec.nodeName={name}")
-    others = len(on_node) - sum(1 for p in on_node if p["metadata"].get("namespace") == NAMESPACE)
+    others = sum(1 for p in on_node if p["metadata"].get("labels", {}).get("app") != "density")
     reasons = sorted(
         {
             c.get("message", "")[:140]
@@ -235,7 +235,7 @@ def pods_per_node(label: str, settle_s: int, directory: Path | None) -> int:
             f"| Pod capacity (kubelet maxPods) | {max_pods} |",
             f"| Memory: capacity / allocatable | {capacity['memory']} / {allocatable['memory']} |",
             f"| CPU: capacity / allocatable | {capacity['cpu']} / {allocatable['cpu']} |",
-            f"| Pods already on the node (DaemonSets) | {others} |",
+            f"| Other pods on the node (DaemonSets, inflate) | {others} |",
             f"| Measurement pods Running | **{running}** |",
             f"| Measurement pods Pending | {pending} |",
             f"| Total pods on the node | {others + running} |",
