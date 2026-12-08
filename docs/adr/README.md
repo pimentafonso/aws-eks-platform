@@ -13,7 +13,7 @@ date each record gives.
 | [0001](0001-terraform-roots-and-layout.md) | Terraform, with an always-on account root and a session-only platform root | M0 | Accepted |
 | [0002](0002-session-only-platform-and-safety-net.md) | Session-only platform, with a reaper copied into this repository | M0 | Accepted |
 | [0003](0003-state-and-github-access.md) | Terraform state, and a plan-only GitHub role | M0 | Accepted |
-| 0004 | What the Free plan refused, and the overrides | M0 checks | to write |
+| [0004](0004-free-plan-refusals.md) | What the Free plan refused, and how the design changed | M0 | Accepted |
 | 0005 | NAT instance or NAT Gateway | M2 | to write |
 | 0006 | Compute: Karpenter or Auto Mode, Graviton types, Spot | M2 | to write |
 | 0007 | Prefix delegation and pods per node | M2 | to write |
