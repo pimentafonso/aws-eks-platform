@@ -610,6 +610,14 @@ def handler(event: dict, context: Any) -> dict:
     return result
 
 
+def _expires(r: Resource, clusters: Clusters) -> str:
+    """When a resource that has not expired will, for --list."""
+    own = r.tags.get("ExpiresAt")
+    if own is None and r.cluster in clusters:
+        return f"expires {clusters[r.cluster].tags.get('ExpiresAt')} (cluster {r.cluster})"
+    return f"expires {own}"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -625,7 +633,7 @@ def main(argv: list[str] | None = None) -> int:
     now = datetime.now(UTC)
     found = look(clients)
     for _, r in found.resources:
-        reason = r.expiry_reason(now, found.clusters) or f"expires {r.tags.get('ExpiresAt')}"
+        reason = r.expiry_reason(now, found.clusters) or _expires(r, found.clusters)
         owner = "" if r.ours else "  (no Project tag)"
         print(f"{r.kind:14} {r.id}  {r.state:16} {reason}{owner}")
     print(f"{len(found.resources)} billable project resource(s) found.")
