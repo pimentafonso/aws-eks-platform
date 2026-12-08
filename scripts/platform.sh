@@ -20,7 +20,12 @@ cd "$(dirname "$0")/.."
 source scripts/lib.sh
 
 CLUSTER=${CLUSTER:-eksp-platform}
-export KUBECONFIG=$PWD/.kube/$CLUSTER
+# Windows programs (aws.exe, kubectl.exe) read this, and lib.sh turns Git
+# Bash's path conversion off, so give them C:/... rather than /c/... (which
+# they took for C:\c\... in M2's first session).
+KUBECONFIG=$PWD/.kube/$CLUSTER
+if command -v cygpath >/dev/null 2>&1; then KUBECONFIG=$(cygpath -m "$KUBECONFIG"); fi
+export KUBECONFIG
 # kubectl must be within one minor version of the cluster (1.37); set KUBECTL
 # to a binary that is.
 KUBECTL=${KUBECTL:-kubectl}
