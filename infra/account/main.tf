@@ -174,9 +174,13 @@ data "aws_iam_policy_document" "workload_boundary" {
     ]
   }
 
+  # Setting deleteOnTermination on an attachment is authorised against the
+  # instance as well. Without it here, M2's first session left the CNI's
+  # secondary ENIs behind when their nodes terminated, and they blocked the
+  # subnets' deletion (docs/adr/0008, How it held up).
   statement {
     sid       = "AttachToProjectInstances"
-    actions   = ["ec2:AttachNetworkInterface"]
+    actions   = ["ec2:AttachNetworkInterface", "ec2:ModifyNetworkInterfaceAttribute"]
     resources = ["${local.ec2_arn}:instance/*"]
     condition {
       test     = "StringEquals"
