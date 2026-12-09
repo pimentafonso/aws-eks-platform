@@ -183,3 +183,109 @@ API still listed the two M0 check instances, which EC2 no longer knows.
 Credits after: **$192.00**. Expected spend for the session: about
 **$0.011**, the Cost Explorer query ($0.01) and the Elastic IP for 14.4
 minutes ($0.0012); the account root itself is within free tiers.
+
+## M2: VPC, EKS and Karpenter, 8 and 9 December 2026
+
+Three sessions: A (8 December, 21:08 to 23:07 UTC), B1 and B2 (9
+December). Terraform 1.17.1, `hashicorp/aws` 6.75.0, `hashicorp/helm`
+3.3.0, kubectl 1.37.3, EKS 1.37, Karpenter 1.15.3. Each session's raw
+reports are linked from its summary:
+[A](results/m2-session-a-2026-12-08.md),
+[B1](results/m2-session-b1-2026-12-09.md),
+[B2](results/m2-session-b2-2026-12-09.md).
+
+### List prices
+
+AWS Price List API and Spot price history, eu-west-1, read on 8 December
+2026 at 19:45 UTC:
+
+| Item | Price |
+|---|---|
+| EKS control plane, standard support | $0.10 per hour |
+| `t4g.small` On-Demand | $0.0184 per hour |
+| `t4g.small` Spot, three AZs | $0.0090 to $0.0101 per hour |
+| `t4g.micro` (NAT instance) | $0.0092 per hour |
+| Public IPv4 address | $0.005 per hour |
+| gp3 | $0.088 per GB-month |
+
+A running platform with one Karpenter node is about **$0.15 an hour**:
+the control plane $0.10, the system node $0.0184, the NAT instance and
+its address $0.0142, one Spot node about $0.0095, and about 48 GB of disk
+$0.006.
+
+### Cost Explorer: M0 and M1
+
+One query at 21:08 UTC on 8 December (`UnblendedCost`, daily, 1 to 8
+December, record type `Usage`, filtered on `Project=aws-eks-platform`,
+grouped by usage type; $0.01): **$0.00, estimated, every day**, with no
+usage type listed.
+The M0 instances and the M1 Elastic IP had not reached Cost Explorer by
+then. Credits read $192.00.
+
+### Apply
+
+| | A, 8 Dec | B1, 9 Dec | B2, 9 Dec |
+|---|---|---|---|
+| `platform.sh deploy`, 56 resources | **730 s** | 701 s | 673 s |
+
+From session A's log, each resource's own create time:
+
+| Component | Took |
+|---|---|
+| Network (VPC, subnets, NAT instance 14 s, routes) | about 22 s |
+| EKS control plane | **8 min 34 s** |
+| Add-ons before nodes (kube-proxy, vpc-cni, Pod Identity agent) | 24 s |
+| System node group, one `t4g.small` | **2 min 8 s** |
+| CoreDNS | 15 s |
+| Karpenter controller (Helm, waits for the pod) | 9 s |
+| NodePool and EC2NodeClass (Helm) | 1 s |
+
+No Free plan or permission refusal in any apply.
+
+### Karpenter: pending pod to Ready pod
+
+`scripts/measure.py node-launch`: a Deployment of pause pods each asking
+for 1 vCPU, so each needs a new node. Six runs:
+
+| Run | New nodes | Last pod Ready | Capacity |
+|---|---|---|---|
+| A, first node | 1 | 37 s | spot |
+| A, scale-out | 3 | 38 s | spot ×3 |
+| A, before setting B | 1 | 35 s | spot |
+| A, before setting A | 1 | 35 s | spot |
+| B1 | 2 | 38 s | spot ×2 |
+| B2 | 2 | 36 s | spot ×2 |
+
+Spot was granted for all 11 Karpenter nodes, counting the pods-per-node
+runs' nodes; the Free plan accepted `CreateFleet`. Consolidation removed
+four empty nodes 2 min 4 s after their pods went.
+
+### Pods per node
+
+`scripts/measure.py pods-per-node`, 16 pods of 10m CPU and 16 MiB pinned
+to one fresh Spot `t4g.small` (ADR 0007):
+
+| Setting | Prefix delegation | maxPods | Allocatable memory | Pods on the node | Limit |
+|---|---|---|---|---|---|
+| C | on | 30 | 1,397,576 Ki | 30 | the cap |
+| B | on | 110 | 1,397,576 Ki | 51 | memory |
+| A | off | 11 | 1,397,576 Ki | 9 (A), 11 (B1) | the cap; slow to fill |
+
+The kubelet's memory reservation was the same 476 MiB at every cap: ADR
+0007's premise that it grows with `maxPods` does not hold for these nodes.
+C ships.
+
+### Destroy
+
+| Attempt | Took | Result |
+|---|---|---|
+| A, 1 | 6 min 8 s | failed: Helm could not uninstall the node chart after the public route went |
+| A, 2 | 27 min 39 s | billable resources gone; subnets blocked by three leaked CNI ENIs |
+| A, 3 | 10 min 34 s | complete, after deleting the ENIs and EKS's cluster security group by hand |
+| B1, 1 | 48 s | failed: I broke `leftovers.py` while it ran |
+| B1, 2 | **356 s** | **complete, nothing left** |
+
+Both faults are fixed: the Helm releases depend on the network, and the
+boundary lets the CNI mark its ENIs delete-on-termination (ADR 0008). In
+the clean destroy, `terraform destroy` took 337 s, of which the cluster 2
+min 59 s and the system node group 2 min 6 s.
