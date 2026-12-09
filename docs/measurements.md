@@ -289,3 +289,37 @@ Both faults are fixed: the Helm releases depend on the network, and the
 boundary lets the CNI mark its ENIs delete-on-termination (ADR 0008). In
 the clean destroy, `terraform destroy` took 337 s, of which the cluster 2
 min 59 s and the system node group 2 min 6 s.
+
+### Reaper test: a forgotten cluster
+
+([report](results/m2-session-b2-2026-12-09.md),
+[watch](results/m2-reaper-watch-2026-12-09T0308Z.md)) A full platform with
+two Spot Karpenter nodes, expiry 03:08:54 UTC, left alone;
+`scripts/leftovers.py watch` listed the billable kinds every minute.
+
+| After expiry | |
+|---|---|
+| +1:23 | first scheduled run starts (03:10:17) |
+| +2:08 | NAT instance gone |
+| +8:15 | system node gone, with its node group |
+| +10:12 | first run ends after 528 s and 26 passes, having asked EKS to delete the cluster |
+| +14:22 | cluster gone |
+| +16:23 | second run starts; terminates the Karpenter nodes in 45 s |
+| **+17:25** | **nothing billable left** |
+
+No errors in either run. The Karpenter nodes outlived their cluster by 7
+minutes and left EKS's cluster security group behind, which blocked the
+VPC's deletion until I deleted it by hand (03:48). The reaper now releases
+a cluster's held resources in the pass that deletes the cluster; that fix
+has moto tests but no real test yet.
+
+### Leftovers and spend
+
+| Session | Leftover check | Estimated spend |
+|---|---|---|
+| A | [nothing left](results/m2-leftovers-2026-12-08T2306Z.md), after deleting three ENIs and a security group by hand | about $0.13 |
+| B1 | [nothing left](results/m2-leftovers-2026-12-09T0125Z.md) | about $0.06 |
+| B2 | [nothing left](results/m2-leftovers-2026-12-09T0348Z.md), after deleting a security group by hand | about $0.18 |
+
+Credits: **$192.00** before session A, **$191.94** at 03:49 UTC on 9
+December, when billing showed $0.06 of the about $0.37 estimated.

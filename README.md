@@ -32,7 +32,7 @@ with a destroy and a leftover check.
 |---|---|---|
 | M0 | Repository bootstrap; Free plan checks, results in [measurements](docs/measurements.md) | done: checks run 8 Dec, about $0.04 estimated; credits fell $0.05 that day, Cost Explorer not yet showing it |
 | M1 | Account root: state bucket, GitHub plan role in a permissions boundary, budget, reaper | done 8 Dec: applied in 30 s, no refusals; reaper released a test Elastic IP 9 min 23 s after expiry; about $0.01 |
-| M2 | VPC and EKS with access entries, Pod Identity and Karpenter; apply and destroy times; reaper test on a forgotten cluster | |
+| M2 | VPC and EKS with access entries, Pod Identity and Karpenter; apply and destroy times; reaper test on a forgotten cluster | done 8 and 9 Dec: deploy 11 to 12 min, clean destroy 6 min; Karpenter node Ready in 35 to 38 s, Spot every time; reaper cleared a forgotten cluster 17 min 25 s after expiry; about $0.37 |
 | M3 | The app through Argo CD behind an ALB, with RDS; p50/p95/p99 latency with k6 | |
 | M4 | Failure and scaling tests, and Karpenter's pending-pod-to-ready-node time | |
 | M5 | Cluster version upgrade under k6 load | |
