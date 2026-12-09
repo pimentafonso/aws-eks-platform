@@ -20,6 +20,9 @@ of a kind checked here, except its IAM roles, which are told apart by name.
         wait until none of Karpenter's instances is running (after its drain)
     python scripts/leftovers.py wait-load-balancers [--cluster ...]
         wait until the Load Balancer Controller's load balancers are gone
+    python scripts/leftovers.py watch --expires <ISO time> [--interval 60] [--save docs/results]
+        list the billable kinds every minute and log each change, until none
+        is left: how long the reaper takes with a forgotten cluster
 """
 
 from __future__ import annotations
@@ -314,12 +317,91 @@ def wait(found: Callable[[], list[str]], what: str, timeout_s: int, interval_s: 
         time.sleep(interval_s)
 
 
+# What costs money while it exists, for the reaper test (watch).
+BILLABLE_KINDS: list[tuple[str, str]] = [
+    ("EKS cluster", "clusters"),
+    ("Instance", "instances"),
+    ("Volume", "volumes"),
+    ("Elastic IP", "elastic_ips"),
+    ("Load balancer", "load_balancers"),
+]
+
+
+def _offset(when: datetime, expires: datetime) -> str:
+    seconds = int((when - expires).total_seconds())
+    sign = "-" if seconds < 0 else "+"
+    return f"{sign}{abs(seconds) // 60}:{abs(seconds) % 60:02d}"
+
+
+def watch(
+    checker: Checker,
+    expires: datetime,
+    interval_s: int,
+    timeout_s: int,
+    clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    sleep: Callable[[float], None] = time.sleep,
+) -> tuple[list[str], datetime | None]:
+    """Log every appearance, state change and disappearance of a billable
+    resource until none is left. Returns the log and when that happened."""
+    events: list[str] = []
+    last: dict[str, str] = {}
+    start: datetime | None = None
+    while True:
+        now = clock()
+        start = start or now
+        current = {}
+        for kind, method in BILLABLE_KINDS:
+            for label in getattr(checker, method)():
+                current[f"{kind} {label.split(' ', 1)[0]}"] = label
+        stamp = f"{now:%H:%M:%S} ({_offset(now, expires)})"
+        for key, label in current.items():
+            if last.get(key) != label:
+                detail = label.split(" ", 1)[1] if " " in label else "(present)"
+                events.append(f"{stamp} {key} {detail}")
+        for key in last.keys() - current.keys():
+            events.append(f"{stamp} {key}: gone")
+        print(f"{stamp} {len(current)} billable", flush=True)
+        last = current
+        if not current:
+            return events, now
+        if (now - start).total_seconds() > timeout_s:
+            events.append(f"{stamp} stopped watching with {len(current)} left")
+            return events, None
+        sleep(interval_s)
+
+
+def watch_report(cluster: str, expires: datetime, events: list[str], clear: datetime | None) -> str:
+    lines = [
+        f"# Reaper test: {cluster}, expiry {expires:%d %B %Y, %H:%M:%S} UTC",
+        "",
+        "`python scripts/leftovers.py watch`: the billable kinds (EKS cluster,",
+        "instances, volumes, Elastic IPs, load balancers), by the `Project` tag and",
+        "by the cluster's name, listed every minute. Each line is a change, with",
+        "the time and minutes:seconds after expiry.",
+        "",
+        "```",
+        *events,
+        "```",
+        "",
+    ]
+    if clear:
+        lines.append(
+            f"**Nothing billable left at {clear:%H:%M:%S} UTC, "
+            f"{_offset(clear, expires)} after expiry.**"
+        )
+    else:
+        lines.append("**Billable resources were still there when the watch stopped.**")
+    return "\n".join(lines) + "\n"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=["check", "wait-nodes", "wait-load-balancers"])
+    parser.add_argument("command", choices=["check", "wait-nodes", "wait-load-balancers", "watch"])
     parser.add_argument("--cluster", default="eksp-platform")
     parser.add_argument("--save", type=Path, help="directory to write the report to")
     parser.add_argument("--timeout", type=int, default=900, help="seconds, for the wait commands")
+    parser.add_argument("--expires", type=datetime.fromisoformat, help="for watch: the expiry")
+    parser.add_argument("--interval", type=int, default=60, help="seconds, for watch")
     args = parser.parse_args(argv)
 
     checker = Checker(args.cluster)
@@ -327,6 +409,19 @@ def main(argv: list[str] | None = None) -> int:
         return wait(checker.karpenter_nodes, "Karpenter instances", args.timeout)
     if args.command == "wait-load-balancers":
         return wait(checker.controller_load_balancers, "controller load balancers", args.timeout)
+    if args.command == "watch":
+        if args.expires is None:
+            parser.error("watch needs --expires")
+        expires = args.expires.astimezone(UTC)
+        events, clear = watch(checker, expires, args.interval, args.timeout)
+        text = watch_report(args.cluster, expires, events, clear)
+        print(text)
+        if args.save:
+            args.save.mkdir(parents=True, exist_ok=True)
+            path = args.save / f"m2-reaper-watch-{expires:%Y-%m-%dT%H%MZ}.md"
+            path.write_text(text, encoding="utf-8", newline="\n")
+            print(f"Saved {path}")
+        return 0 if clear else 1
 
     when = datetime.now(UTC)
     results = checker.run()
