@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="620" viewBox="0 0 960 620" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#1f2933">
+  <title>aws-eks-platform after M2: VPC, EKS, Karpenter and the always-on account root</title>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#52606d"/>
+    </marker>
+  </defs>
+  <rect width="960" height="620" fill="#ffffff"/>
+  <text x="20" y="28" font-size="16" font-weight="bold">aws-eks-platform after M2</text>
+  <text x="20" y="46" fill="#52606d">One account on the AWS Free plan, eu-west-1. Session-only resources are blue; the always-on account root is green.</text>
+
+  <!-- Operator -->
+  <rect x="20" y="66" width="170" height="54" rx="6" fill="#f5f7fa" stroke="#9aa5b1"/>
+  <text x="105" y="88" text-anchor="middle" font-weight="bold">Operator laptop</text>
+  <text x="105" y="106" text-anchor="middle" fill="#52606d">platform.sh, Terraform, kubectl</text>
+
+  <!-- Control plane -->
+  <rect x="230" y="62" width="440" height="62" rx="6" fill="#e6f0fb" stroke="#2f6fb3"/>
+  <text x="440" y="84" text-anchor="middle" font-weight="bold">EKS 1.37 control plane (AWS-managed)</text>
+  <text x="440" y="101" text-anchor="middle" fill="#52606d">access entries, Pod Identity, public endpoint for one /32</text>
+  <text x="440" y="116" text-anchor="middle" fill="#52606d">add-ons: VPC CNI with prefix delegation, kube-proxy, CoreDNS</text>
+  <line x1="190" y1="93" x2="228" y2="93" stroke="#52606d" stroke-width="1.5" marker-end="url(#a)"/>
+
+  <!-- VPC -->
+  <rect x="20" y="150" width="640" height="450" rx="8" fill="#ffffff" stroke="#2f6fb3" stroke-width="1.5"/>
+  <text x="34" y="170" font-weight="bold" fill="#2f6fb3">VPC 10.40.0.0/16</text>
+
+  <!-- Internet gateway -->
+  <rect x="280" y="158" width="130" height="26" rx="4" fill="#e6f0fb" stroke="#2f6fb3"/>
+  <text x="345" y="175" text-anchor="middle">Internet gateway</text>
+
+  <!-- AZ columns -->
+  <rect x="34" y="196" width="300" height="392" rx="6" fill="none" stroke="#9aa5b1" stroke-dasharray="5 4"/>
+  <text x="46" y="214" fill="#52606d">eu-west-1a</text>
+  <rect x="346" y="196" width="300" height="392" rx="6" fill="none" stroke="#9aa5b1" stroke-dasharray="5 4"/>
+  <text x="358" y="214" fill="#52606d">eu-west-1b</text>
+
+  <!-- Public subnets -->
+  <rect x="46" y="222" width="276" height="82" rx="5" fill="#f5f7fa" stroke="#9aa5b1"/>
+  <text x="56" y="240" fill="#52606d">public /24</text>
+  <rect x="96" y="248" width="176" height="46" rx="5" fill="#e6f0fb" stroke="#2f6fb3"/>
+  <text x="184" y="267" text-anchor="middle" font-weight="bold">NAT instance</text>
+  <text x="184" y="283" text-anchor="middle" fill="#52606d">t4g.micro, ADR 0005</text>
+  <rect x="358" y="222" width="276" height="82" rx="5" fill="#f5f7fa" stroke="#9aa5b1"/>
+  <text x="368" y="240" fill="#52606d">public /24</text>
+  <text x="496" y="275" text-anchor="middle" fill="#9aa5b1">(the ALB arrives in M3)</text>
+  <line x1="220" y1="248" x2="300" y2="186" stroke="#52606d" stroke-width="1.5" marker-end="url(#a)"/>
+
+  <!-- Private subnets -->
+  <rect x="46" y="316" width="276" height="262" rx="5" fill="#f5f7fa" stroke="#9aa5b1"/>
+  <text x="56" y="334" fill="#52606d">private /20, karpenter.sh/discovery</text>
+  <rect x="358" y="316" width="276" height="262" rx="5" fill="#f5f7fa" stroke="#9aa5b1"/>
+  <text x="368" y="334" fill="#52606d">private /20, karpenter.sh/discovery</text>
+  <line x1="150" y1="342" x2="150" y2="296" stroke="#52606d" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="156" y="314" fill="#52606d" font-size="11">egress</text>
+
+  <!-- System node -->
+  <rect x="58" y="344" width="252" height="110" rx="5" fill="#e6f0fb" stroke="#2f6fb3"/>
+  <text x="184" y="363" text-anchor="middle" font-weight="bold">System node (managed node group)</text>
+  <text x="184" y="380" text-anchor="middle" fill="#52606d">t4g.small On-Demand, tainted</text>
+  <rect x="70" y="390" width="112" height="52" rx="4" fill="#ffffff" stroke="#2f6fb3"/>
+  <text x="126" y="411" text-anchor="middle" font-weight="bold">Karpenter</text>
+  <text x="126" y="427" text-anchor="middle" fill="#52606d">1.15.3, Helm</text>
+  <rect x="190" y="390" width="108" height="52" rx="4" fill="#ffffff" stroke="#9aa5b1"/>
+  <text x="244" y="411" text-anchor="middle">CoreDNS ×2</text>
+  <text x="244" y="427" text-anchor="middle" fill="#52606d">DaemonSets</text>
+
+  <!-- Karpenter nodes -->
+  <rect x="58" y="470" width="252" height="96" rx="5" fill="#e6f0fb" stroke="#2f6fb3" stroke-dasharray="6 3"/>
+  <text x="184" y="488" text-anchor="middle" font-weight="bold">Karpenter nodes</text>
+  <text x="184" y="504" text-anchor="middle" fill="#52606d">NodePool general, EC2NodeClass default</text>
+  <text x="184" y="520" text-anchor="middle" fill="#52606d">t4g.small, Spot first, On-Demand fallback</text>
+  <text x="184" y="536" text-anchor="middle" fill="#52606d">prefix delegation, maxPods 30</text>
+  <text x="184" y="552" text-anchor="middle" fill="#52606d">pending pod to Ready pod: 35 to 38 s</text>
+  <rect x="370" y="470" width="252" height="96" rx="5" fill="#e6f0fb" stroke="#2f6fb3" stroke-dasharray="6 3"/>
+  <text x="496" y="492" text-anchor="middle" font-weight="bold">Karpenter nodes</text>
+  <text x="496" y="509" text-anchor="middle" fill="#52606d">launched with CreateFleet</text>
+  <text x="496" y="526" text-anchor="middle" fill="#52606d">tagged Project and eks:eks-cluster-name</text>
+  <text x="496" y="543" text-anchor="middle" fill="#52606d">removed when empty (consolidation)</text>
+  <line x1="126" y1="442" x2="126" y2="468" stroke="#52606d" stroke-width="1.5" marker-end="url(#a)"/>
+  <path d="M160,442 C200,470 400,452 470,468" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="322" y="449" fill="#52606d" font-size="11">launch, drain</text>
+
+  <!-- Interruption queue -->
+  <rect x="690" y="150" width="250" height="88" rx="6" fill="#e6f0fb" stroke="#2f6fb3"/>
+  <text x="815" y="172" text-anchor="middle" font-weight="bold">Interruption queue</text>
+  <text x="815" y="190" text-anchor="middle" fill="#52606d">SQS, fed by 4 EventBridge rules:</text>
+  <text x="815" y="206" text-anchor="middle" fill="#52606d">Spot interruption, rebalance,</text>
+  <text x="815" y="222" text-anchor="middle" fill="#52606d">instance state, scheduled change</text>
+  <path d="M690,210 C640,250 640,380 184,392" fill="none" stroke="#52606d" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#a)"/>
+
+  <!-- Account root -->
+  <rect x="690" y="262" width="250" height="338" rx="8" fill="#ebf7ee" stroke="#2f8a4a" stroke-width="1.5"/>
+  <text x="815" y="284" text-anchor="middle" font-weight="bold" fill="#2f8a4a">Account root (always on)</text>
+  <text x="815" y="300" text-anchor="middle" fill="#52606d">infra/account, M1</text>
+  <rect x="704" y="312" width="222" height="58" rx="4" fill="#ffffff" stroke="#2f8a4a"/>
+  <text x="815" y="333" text-anchor="middle" font-weight="bold">Permissions boundary</text>
+  <text x="815" y="350" text-anchor="middle" fill="#52606d">on every role: cluster, nodes,</text>
+  <text x="815" y="364" text-anchor="middle" fill="#52606d">VPC CNI, Karpenter, reaper</text>
+  <rect x="704" y="380" width="222" height="72" rx="4" fill="#ffffff" stroke="#2f8a4a"/>
+  <text x="815" y="401" text-anchor="middle" font-weight="bold">TTL reaper</text>
+  <text x="815" y="418" text-anchor="middle" fill="#52606d">Lambda every 15 minutes; deletes</text>
+  <text x="815" y="434" text-anchor="middle" fill="#52606d">expired clusters, nodes and the</text>
+  <text x="815" y="448" text-anchor="middle" fill="#52606d">resources their cluster holds</text>
+  <rect x="704" y="462" width="222" height="40" rx="4" fill="#ffffff" stroke="#2f8a4a"/>
+  <text x="815" y="487" text-anchor="middle">SNS alerts and a budget</text>
+  <rect x="704" y="512" width="222" height="40" rx="4" fill="#ffffff" stroke="#2f8a4a"/>
+  <text x="815" y="537" text-anchor="middle">State bucket, GitHub plan role</text>
+  <text x="815" y="580" text-anchor="middle" fill="#52606d" font-size="11">platform: about $0.15 an hour</text>
+  <path d="M704,420 C672,420 672,560 662,560" fill="none" stroke="#2f8a4a" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#a)"/>
+</svg>
