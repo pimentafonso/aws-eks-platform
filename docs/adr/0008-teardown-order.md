@@ -77,4 +77,31 @@ interfaces), and those are deleted by hand and recorded.
 
 ## How it held up
 
-To be filled in after M2.
+**M2, 8 and 9 December 2026.** The order held; two things under it did
+not, and both were found only by destroying for real
+([session A](../results/m2-session-a-2026-12-08.md),
+[B1](../results/m2-session-b1-2026-12-09.md)).
+
+1. **Step 3 was not ordered enough.** "The Helm releases go first" was
+   true only of the cluster: Terraform destroyed the public route and the
+   NAT instance's egress rule in parallel with the node chart. Karpenter
+   then could not reach EC2, IAM or SQS to finish the `EC2NodeClass`'s
+   finalizer, and Helm gave up after 5 minutes. The releases now depend on
+   the network module too. Restoring the routes with a targeted apply let
+   the finalizer finish 7 s later.
+2. **The CNI's secondary ENIs outlived their nodes.** The permissions
+   boundary denied the VPC CNI `ec2:ModifyNetworkInterfaceAttribute` on the
+   instance, so it could not set `deleteOnTermination`. Three ENIs stayed
+   `available`, blocked both private subnets for 20 minutes, and kept EKS
+   from deleting its own cluster security group, which in turn blocked the
+   VPC. I deleted them by hand. The boundary now allows the call on the
+   project's instances; in the next session every secondary ENI was
+   delete-on-termination and none was left.
+
+The leftover check found both: each failed destroy ended with it naming
+what was left, and the hand-deleted resources are in the report.
+
+**A clean destroy took 356 s**: 6 s for Services, 6 s for the drain, 337 s
+for `terraform destroy` (the cluster 2 min 59 s, the system node group 2
+min 6 s), and nothing left. The drain figure is not a clean measurement:
+an aborted attempt a minute earlier had already deleted the NodePool.

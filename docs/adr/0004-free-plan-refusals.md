@@ -61,5 +61,24 @@ account without these limits is still in the code:
 
 ## How it held up
 
-To be filled in after M2, with the measured pod count per node and the
-headroom left for the app.
+**M2, 8 and 9 December 2026.** Every change held on real AWS
+([session A](../results/m2-session-a-2026-12-08.md),
+[B1](../results/m2-session-b1-2026-12-09.md)):
+
+- Karpenter launched every node through `CreateFleet`, which M0 had not
+  tested; the Free plan accepted it.
+- Spot was granted for all 11 Karpenter nodes across the three sessions,
+  in eu-west-1a and 1b.
+- A `t4g.small` has 1,885,000 Ki of memory and 2 vCPUs; the kubelet leaves
+  **1,365 MiB and 1,930m allocatable**, whatever the pod cap (ADR 0007).
+
+Headroom on 9 December, with nothing of the app's deployed:
+
+| Node | Requested | Left for M3 |
+|---|---|---|
+| Karpenter node (`maxPods` 30) | 150m CPU, 0 memory (three DaemonSets) | about 1,780m, 1,365 MiB, 26 pods |
+| System node (tainted) | 450m CPU, 396 MiB (DaemonSets, Karpenter, two CoreDNS) | about 1,480m, 969 MiB |
+
+So one Karpenter node holds about 1.3 GiB of requests. M3 adds the Load
+Balancer Controller, Argo CD and the app; Argo CD alone asks for several
+hundred MiB, which is why the comparison counts nodes, not pods.

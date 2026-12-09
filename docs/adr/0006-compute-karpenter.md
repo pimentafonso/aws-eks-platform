@@ -116,4 +116,26 @@ Kubernetes 1.37, pinned in Terraform.
 
 ## How it held up
 
-To be filled in after M2.
+**M2, 8 and 9 December 2026**
+([session A](../results/m2-session-a-2026-12-08.md),
+[B1](../results/m2-session-b1-2026-12-09.md)):
+
+- **Pending pod to Ready pod: 35 to 38 s**, in six runs, including three
+  nodes at once. The `NodeClaim` is created in 3 to 5 s and the instance
+  launched 2 to 3 s later; most of the rest is the node booting and
+  joining (Ready at 33 to 36 s).
+- **Spot every time**: 11 of 11 Karpenter nodes. The On-Demand fallback was
+  never needed, so it is untested.
+- **Consolidation** removed four empty nodes 2 min 4 s after their pods
+  were deleted, with `consolidateAfter: 1m`.
+- **The controller on the tainted system node** started in 9 s and ran on
+  100m CPU and 256 MiB requested. Its only errors in normal running were
+  `no subnets found` for its first 2 s.
+- **Tags**: Karpenter's instances carried `Project` and
+  `eks:eks-cluster-name`, so the reaper sees them as held by their cluster.
+- **The permissions held**, with one gap that was not Karpenter's: the VPC
+  CNI needed `ec2:ModifyNetworkInterfaceAttribute` on the instance as well
+  as the ENI, to mark its secondary ENIs delete-on-termination (ADR 0008).
+
+Not tested yet: a Spot interruption through the queue (M4), and the
+On-Demand fallback.

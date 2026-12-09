@@ -68,4 +68,13 @@ subnet:
 
 ## How it held up
 
-To be filled in after M2.
+**M2, 8 and 9 December 2026.** The `t4g.micro` NAT instance started in 14 s
+and gave the private subnets everything they needed: nodes joined, images
+came from ECR and `public.ecr.aws`, and Karpenter, the VPC CNI and the Pod
+Identity agent reached AWS's APIs. Nothing in M2 needed a NAT Gateway's
+throughput. It is destroyed in about 30 s.
+
+The one fault was in the teardown, not the data path: the first destroy
+removed the public route while Karpenter still needed egress to finish
+uninstalling (ADR 0008). Throughput under the app's load is M3's to
+measure.

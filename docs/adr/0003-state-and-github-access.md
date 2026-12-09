@@ -56,5 +56,12 @@ address in the repository secret matches the one applied, and the reaper's
 zip hashes the same on Windows and on the Linux runner. The comment on the
 pull request listed no addresses or values, only "No changes".
 
-Not yet tested: a plan of `infra/platform`, which reads EKS, RDS and public
-SSM parameters through the same guard rails (M2).
+**M2, 8 December 2026.** The plan workflow now runs a matrix of `account`
+and `platform`. With no platform state, the platform plan reported **56 to
+add** under the plan role: it read the boundary policy, the add-on versions
+EKS offers and the availability zones through the same
+guard rails, without an access error. The Helm provider needs no cluster to
+plan. The platform plan uses a documentation address
+(`192.0.2.1/32`) for the API allow list and an expiry one hour ahead, so it
+shows the shape of the change, not values anyone could deploy by mistake.
+RDS is not part of M2; its reads are tested in M3.

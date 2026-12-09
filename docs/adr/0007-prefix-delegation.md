@@ -68,4 +68,30 @@ Other settings that go with it:
 
 ## How it held up
 
-To be filled in after M2.
+**Measured 8 and 9 December 2026**
+([session A](../results/m2-session-a-2026-12-08.md),
+[B1](../results/m2-session-b1-2026-12-09.md)): one fresh Spot `t4g.small`
+per setting, 16 small pods pinned to it.
+
+| Setting | Allocatable memory | Pods on the node | What stopped more |
+|---|---|---|---|
+| A: off, `maxPods` 11 | 1,397,576 Ki | 9 at 240 s (session A); 11 (B1) | the pod cap; filling it was slow |
+| B: on, 110 | 1,397,576 Ki | **51** | memory |
+| C: on, 30 | 1,397,576 Ki | **30** | the pod cap |
+
+**The premise in the context was wrong for these nodes.** The kubelet's
+memory reservation did not grow with `maxPods`: it was 476 MiB at 11, 30
+and 110 (255 + 11 × 11 = 376 MiB, plus a 100 MiB eviction threshold). It
+is worked out from the ENI formula's 11 pods, whatever `maxPods` says. So a
+high cap costs no memory; it only lets a node accept more pods than its
+memory can hold, which B shows.
+
+**C ships**, as planned, for a different reason than the one given: 30 is
+above what the app needs (memory, not addresses, binds first, ADR 0004),
+and below the point where a node would accept pods it cannot run. Setting
+A works, but each extra ENI is a create and an attach, and pods that miss
+an address back off and wait.
+
+Moving the CNI from on to off left `WARM_PREFIX_TARGET=1` in the
+`aws-node` environment, where it does nothing. The add-on's configuration
+is replaced as a whole only on a fresh cluster.

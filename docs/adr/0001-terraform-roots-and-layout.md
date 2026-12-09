@@ -76,4 +76,14 @@ it launches the nodes Argo CD itself runs on, so on a fresh cluster Argo CD
 could not install it. That leaves two in-cluster components in Terraform
 (Karpenter and Argo CD), not one.
 
-To be completed with how the install behaved once deployed.
+**Deployed, 8 and 9 December 2026.** In four applies the Karpenter release
+installed in 9 s, waiting for the controller pod, and the node chart in 1 s
+([session A](../results/m2-session-a-2026-12-08.md)). The first destroy
+showed what the provider does not order for you: Terraform deleted the
+public route in parallel with uninstalling the node chart, Karpenter lost
+its way to AWS's APIs and could not finish the `EC2NodeClass`'s finalizer,
+and Helm gave up after 5 minutes. The releases now depend on the network
+module as well as the cluster, and the next destroy uninstalled them first
+([session B1](../results/m2-session-b1-2026-12-09.md)). Releases that need
+the cloud to uninstall have to be ordered before whatever gives them access
+to it; ADR 0008 has the rest of the teardown.
