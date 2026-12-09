@@ -141,7 +141,13 @@ Two things it showed:
   it behind and it blocked the VPC's deletion. It is free, and
   `platform.sh destroy` with the leftover check is what found it. The
   reaper now releases a cluster's held resources in the pass that deletes
-  the cluster, with moto tests; the fix is not yet tested on real AWS.
+  the cluster, with moto tests. **Retested on real AWS the same day**
+  ([B3](../results/m2-session-b3-2026-12-09.md),
+  [watch](../results/m2-reaper-watch-2026-12-09T2003Z.md)): the Karpenter
+  nodes went in the same run as the cluster delete, EKS's security group
+  went with the cluster, and the destroy needed no manual step.
 - **A run can take most of its timeout** when a node group is slow to
   delete. If it ran out, the next run would carry on where it stopped, so
-  a slow node group costs a run, not a miss.
+  a slow node group costs a run, not a miss. B3 is that case: the node
+  group was still deleting at the timeout, the cluster went in the next
+  run, and nothing billable was left at +25:05 instead of +17:25.

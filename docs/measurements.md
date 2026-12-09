@@ -186,13 +186,14 @@ minutes ($0.0012); the account root itself is within free tiers.
 
 ## M2: VPC, EKS and Karpenter, 8 and 9 December 2026
 
-Three sessions: A (8 December, 21:08 to 23:07 UTC), B1 and B2 (9
+Four sessions: A (8 December, 21:08 to 23:07 UTC), B1, B2 and B3 (9
 December). Terraform 1.17.1, `hashicorp/aws` 6.75.0, `hashicorp/helm`
 3.3.0, kubectl 1.37.3, EKS 1.37, Karpenter 1.15.3. Each session's raw
 reports are linked from its summary:
 [A](results/m2-session-a-2026-12-08.md),
 [B1](results/m2-session-b1-2026-12-09.md),
-[B2](results/m2-session-b2-2026-12-09.md).
+[B2](results/m2-session-b2-2026-12-09.md),
+[B3](results/m2-session-b3-2026-12-09.md).
 
 ### List prices
 
@@ -224,9 +225,9 @@ then. Credits read $192.00.
 
 ### Apply
 
-| | A, 8 Dec | B1, 9 Dec | B2, 9 Dec |
-|---|---|---|---|
-| `platform.sh deploy`, 56 resources | **730 s** | 701 s | 673 s |
+| | A, 8 Dec | B1, 9 Dec | B2, 9 Dec | B3, 9 Dec |
+|---|---|---|---|---|
+| `platform.sh deploy`, 56 resources | **730 s** | 701 s | 673 s | 725 s |
 
 From session A's log, each resource's own create time:
 
@@ -245,7 +246,7 @@ No Free plan or permission refusal in any apply.
 ### Karpenter: pending pod to Ready pod
 
 `scripts/measure.py node-launch`: a Deployment of pause pods each asking
-for 1 vCPU, so each needs a new node. Six runs:
+for 1 vCPU, so each needs a new node. Seven runs:
 
 | Run | New nodes | Last pod Ready | Capacity |
 |---|---|---|---|
@@ -255,6 +256,7 @@ for 1 vCPU, so each needs a new node. Six runs:
 | A, before setting A | 1 | 35 s | spot |
 | B1 | 2 | 38 s | spot ×2 |
 | B2 | 2 | 36 s | spot ×2 |
+| B3 (not saved; from the terminal) | 2 | 41 s | spot ×2 |
 
 Spot was granted for all 11 Karpenter nodes, counting the pods-per-node
 runs' nodes; the Free plan accepted `CreateFleet`. Consolidation removed
@@ -310,8 +312,24 @@ two Spot Karpenter nodes, expiry 03:08:54 UTC, left alone;
 No errors in either run. The Karpenter nodes outlived their cluster by 7
 minutes and left EKS's cluster security group behind, which blocked the
 VPC's deletion until I deleted it by hand (03:48). The reaper now releases
-a cluster's held resources in the pass that deletes the cluster; that fix
-has moto tests but no real test yet.
+a cluster's held resources in the pass that deletes the cluster.
+
+**B3, the same test with that fix** ([report](results/m2-session-b3-2026-12-09.md),
+[watch](results/m2-reaper-watch-2026-12-09T2003Z.md)), expiry 20:03:46 UTC:
+
+| After expiry | |
+|---|---|
+| +6:31 | first run starts (20:10:17) |
+| +6:38 | NAT instance shutting down |
+| +13:49 | system node gone, with its node group |
+| +15:20 | first run ends after 528 s and 26 passes; EKS refused the cluster while the node group was deleting |
+| +21:31 | second run starts (20:25:17) |
+| +22:01 | cluster `deleting` and the Karpenter nodes shutting down, in the same run |
+| **+25:05** | **cluster gone: nothing billable left** |
+
+EKS's cluster security group went with the cluster, and `platform.sh
+destroy` finished in 114 s with nothing deleted by hand. It took longer than
+B2 only because the node group outlasted the first run.
 
 ### Leftovers and spend
 
@@ -320,6 +338,10 @@ has moto tests but no real test yet.
 | A | [nothing left](results/m2-leftovers-2026-12-08T2306Z.md), after deleting three ENIs and a security group by hand | about $0.13 |
 | B1 | [nothing left](results/m2-leftovers-2026-12-09T0125Z.md) | about $0.06 |
 | B2 | [nothing left](results/m2-leftovers-2026-12-09T0348Z.md), after deleting a security group by hand | about $0.18 |
+| B3 | [nothing left](results/m2-leftovers-2026-12-09T2031Z.md) | about $0.21 |
 
 Credits: **$192.00** before session A, **$191.94** at 03:49 UTC on 9
-December, when billing showed $0.06 of the about $0.37 estimated.
+December, when billing showed $0.06 of the about $0.37 estimated for A to
+B2. At 19:03 UTC they read **$191.59** ($0.41 for A to B2), and the same
+at 20:31 after B3; B3's about $0.21 had not reached billing yet. M2 in all:
+about **$0.58** estimated.
