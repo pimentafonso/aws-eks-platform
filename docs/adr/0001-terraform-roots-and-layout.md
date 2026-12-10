@@ -55,4 +55,35 @@ repository.
 
 ## How it held up
 
-To be filled in after M2.
+**M2, 8 December 2026: Karpenter arrives before Argo CD.** Argo CD comes in
+M3, but M2 needs Karpenter running. So in M2 Terraform installs two Helm
+releases with its Helm provider, which needs no local `helm` binary and
+nothing in CI beyond Terraform:
+
+- Karpenter's controller, from its OCI chart on `public.ecr.aws`;
+- `k8s/platform/karpenter-nodes`, a small local chart holding the
+  `NodePool` and `EC2NodeClass`.
+
+`kubernetes_manifest` was rejected: it reads the cluster's API at plan time,
+so neither the first apply nor a CI plan with no cluster could plan it.
+Bringing the Argo CD bootstrap forward into M2 was rejected too: it would
+pull M3's scope (repository access, the app of apps) into a milestone about
+the network and nodes.
+
+In M3 the node chart moves to an Argo CD Application at the same path,
+which is why it is a chart under `k8s/`. The controller stays in Terraform:
+it launches the nodes Argo CD itself runs on, so on a fresh cluster Argo CD
+could not install it. That leaves two in-cluster components in Terraform
+(Karpenter and Argo CD), not one.
+
+**Deployed, 8 and 9 December 2026.** In four applies the Karpenter release
+installed in 9 s, waiting for the controller pod, and the node chart in 1 s
+([session A](../results/m2-session-a-2026-12-08.md)). The first destroy
+showed what the provider does not order for you: Terraform deleted the
+public route in parallel with uninstalling the node chart, Karpenter lost
+its way to AWS's APIs and could not finish the `EC2NodeClass`'s finalizer,
+and Helm gave up after 5 minutes. The releases now depend on the network
+module as well as the cluster, and the next destroy uninstalled them first
+([session B1](../results/m2-session-b1-2026-12-09.md)). Releases that need
+the cloud to uninstall have to be ordered before whatever gives them access
+to it; ADR 0008 has the rest of the teardown.

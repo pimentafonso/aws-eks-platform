@@ -87,6 +87,8 @@ class Resource:
     # False for a resource of an eksp cluster without the Project tag: the
     # reaper's permissions do not reach it, so it is reported, not deleted.
     ours: bool = True
+    # A HELD resource's own state, for when its cluster is deleted.
+    real_state: str | None = None
 
     def expiry_reason(
         self, now: datetime, clusters: Mapping[str, Resource] | None = None
@@ -494,7 +496,7 @@ def look(clients: Clients) -> Found:
                 continue
             parent = clusters.get(r.cluster) if r.cluster else None
             if parent is not None and parent.state in CLUSTER_RUNNING:
-                r = dataclasses.replace(r, state=HELD)
+                r = dataclasses.replace(r, state=HELD, real_state=r.state)
             found.append((kind, r))
     return Found(found, clusters)
 
@@ -550,15 +552,26 @@ def reap(
     way out, or blocked by another (an Elastic IP still held by a NAT gateway
     being deleted, a node held by its running cluster), are picked up by a
     later pass.
+
+    A cluster's held resources are released in the pass that deletes the
+    cluster. EKS accepts that delete only once the node groups are gone,
+    and with them the controllers that would replace a node or a load
+    balancer; waiting for the next run instead left Karpenter's nodes
+    holding EKS's cluster security group, which then outlived the cluster
+    and blocked its VPC (M2, docs/results/m2-session-b2-2026-12-09.md).
     """
     report = Report(dry_run=dry_run)
     requested: set[str] = set()
+    released: set[str] = set()  # clusters deleted in this run
     while True:
         report.passes += 1
         remaining, not_ours = [], []
         found = look(clients)
         for kind, r in found.resources:
             reason = r.expiry_reason(now(), found.clusters)
+            if r.state == HELD and r.cluster in released:
+                r = dataclasses.replace(r, state=r.real_state or HELD)
+                reason = reason or f"cluster {r.cluster} is being deleted"
             if reason is None:
                 continue
             if not r.ours:
@@ -574,6 +587,8 @@ def reap(
                     report.errors[r.id] = e.response["Error"]["Code"]
                 else:
                     requested.add(r.id)
+                    if kind.name == "eks-cluster":
+                        released.add(r.id)
                     report.errors.pop(r.id, None)
                     report.deleted.append({"kind": r.kind, "id": r.id, "reason": reason})
                     continue
@@ -610,6 +625,14 @@ def handler(event: dict, context: Any) -> dict:
     return result
 
 
+def _expires(r: Resource, clusters: Clusters) -> str:
+    """When a resource that has not expired will, for --list."""
+    own = r.tags.get("ExpiresAt")
+    if own is None and r.cluster in clusters:
+        return f"expires {clusters[r.cluster].tags.get('ExpiresAt')} (cluster {r.cluster})"
+    return f"expires {own}"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -625,7 +648,7 @@ def main(argv: list[str] | None = None) -> int:
     now = datetime.now(UTC)
     found = look(clients)
     for _, r in found.resources:
-        reason = r.expiry_reason(now, found.clusters) or f"expires {r.tags.get('ExpiresAt')}"
+        reason = r.expiry_reason(now, found.clusters) or _expires(r, found.clusters)
         owner = "" if r.ours else "  (no Project tag)"
         print(f"{r.kind:14} {r.id}  {r.state:16} {reason}{owner}")
     print(f"{len(found.resources)} billable project resource(s) found.")

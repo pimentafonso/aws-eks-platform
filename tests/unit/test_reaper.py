@@ -409,11 +409,10 @@ def _set_cluster_status(aws, monkeypatch, status):
     monkeypatch.setattr(aws.eks, "describe_cluster", describe)
 
 
-def test_a_running_clusters_nodes_and_load_balancers_wait_for_it(aws):
+def test_a_running_clusters_nodes_and_load_balancers_wait_for_it(aws, monkeypatch):
     # Karpenter and the controller would replace them while the cluster runs.
     _, subnets = network(aws)
-    tags = project_tags()
-    make_cluster(aws, subnets, tags, nodegroup=False, fargate=False)
+    make_cluster(aws, subnets, project_tags(), fargate=False)
     git_tags = project_tags(expires=None)
     node = karpenter_node(aws, subnets[0], git_tags)
     alb = controller_alb(aws, subnets, git_tags)
@@ -421,11 +420,56 @@ def test_a_running_clusters_nodes_and_load_balancers_wait_for_it(aws):
     found = {r.id: r for _, r in handler.existing(aws)}
     assert found[node].state == HELD
     assert found[alb].state == HELD
-    # One pass: the cluster is deleted; its node and load balancer wait.
+
+    # While the node group is still deleting, the cluster cannot go, and its
+    # node and load balancer wait with it.
+    def still_deleting(**kwargs):
+        raise ClientError({"Error": {"Code": "ResourceInUseException"}}, "DeleteNodegroup")
+
+    monkeypatch.setattr(aws.eks, "delete_nodegroup", still_deleting)
     report = reap(aws, now=lambda: NOW, seconds_left=lambda: 0, sleep=lambda s: None)
-    assert [d["id"] for d in report.deleted] == [CLUSTER]
+    assert report.deleted == []
     assert {"kind": "instance", "id": node, "state": HELD} in report.remaining
     assert {"kind": "load-balancer", "id": alb, "state": HELD} in report.remaining
+
+
+def test_the_pass_that_deletes_a_cluster_also_deletes_what_it_held(aws):
+    # M2's forgotten cluster: the run that deleted the cluster ran out of time
+    # before its Karpenter nodes were released, and they kept EKS's cluster
+    # security group in use until the cluster had gone without it.
+    _, subnets = network(aws)
+    make_cluster(aws, subnets, project_tags(), nodegroup=False, fargate=False)
+    git_tags = project_tags(expires=None)
+    node = karpenter_node(aws, subnets[0], git_tags)
+    alb = controller_alb(aws, subnets, git_tags)
+
+    # One pass only, as when the node group took most of the run.
+    report = reap(aws, now=lambda: NOW, seconds_left=lambda: 0, sleep=lambda s: None)
+    assert report.passes == 1
+    assert [d["id"] for d in report.deleted] == [CLUSTER, alb, node]
+    reasons = {d["id"]: d["reason"] for d in report.deleted}
+    assert reasons[node] == f"expired at {PAST} (cluster {CLUSTER})"
+    assert report.errors == {}
+
+
+def test_held_resources_of_a_cluster_past_its_age_cap_go_with_it(aws, monkeypatch):
+    # The cluster expires by the 10-hour cap, not by its tag, so its new node
+    # has no expiry to inherit: it goes because the cluster is going.
+    _, subnets = network(aws)
+    make_cluster(aws, subnets, project_tags(FUTURE), nodegroup=False, fargate=False)
+    node = karpenter_node(aws, subnets[0], project_tags(expires=None))
+    real = aws.eks.describe_cluster
+
+    def old_cluster(**kwargs):
+        result = real(**kwargs)
+        result["cluster"]["createdAt"] = NOW - timedelta(hours=11)
+        return result
+
+    monkeypatch.setattr(aws.eks, "describe_cluster", old_cluster)
+    report = reap(aws, now=lambda: NOW, seconds_left=lambda: 0, sleep=lambda s: None)
+    reasons = {d["id"]: d["reason"] for d in report.deleted}
+    assert reasons[CLUSTER] == "older than the 10 h cap"
+    assert reasons[node] == f"cluster {CLUSTER} is being deleted"
 
 
 def test_karpenter_nodes_and_controller_load_balancers_go_once_the_cluster_deletes(

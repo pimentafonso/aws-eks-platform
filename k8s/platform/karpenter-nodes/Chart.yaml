@@ -1,0 +1,5 @@
+apiVersion: v2
+name: karpenter-nodes
+description: Karpenter's NodePool and EC2NodeClass for the platform (docs/adr/0006, 0007)
+type: application
+version: 0.1.0

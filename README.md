@@ -32,7 +32,7 @@ with a destroy and a leftover check.
 |---|---|---|
 | M0 | Repository bootstrap; Free plan checks, results in [measurements](docs/measurements.md) | done: checks run 8 Dec, about $0.04 estimated; credits fell $0.05 that day, Cost Explorer not yet showing it |
 | M1 | Account root: state bucket, GitHub plan role in a permissions boundary, budget, reaper | done 8 Dec: applied in 30 s, no refusals; reaper released a test Elastic IP 9 min 23 s after expiry; about $0.01 |
-| M2 | VPC and EKS with access entries, Pod Identity and Karpenter; apply and destroy times; reaper test on a forgotten cluster | |
+| M2 | VPC and EKS with access entries, Pod Identity and Karpenter; apply and destroy times; reaper test on a forgotten cluster | done 8 and 9 Dec: deploy 11 to 12 min, clean destroy 6 min; Karpenter node Ready in 35 to 38 s, Spot every time; reaper cleared a forgotten cluster 17 min 25 s after expiry, and 25 min 5 s in a retest of its fix; about $0.58 |
 | M3 | The app through Argo CD behind an ALB, with RDS; p50/p95/p99 latency with k6 | |
 | M4 | Failure and scaling tests, and Karpenter's pending-pod-to-ready-node time | |
 | M5 | Cluster version upgrade under k6 load | |
@@ -132,6 +132,43 @@ hours after they were created. It can only delete what carries
 ```sh
 .venv/Scripts/python src/reaper/handler.py --list      # every billable project resource
 .venv/Scripts/python src/reaper/handler.py --dry-run   # what a run would delete now
+```
+
+## The session-only platform
+
+![The VPC, EKS cluster, system node and Karpenter nodes, with the account root beside them](docs/architecture.svg)
+
+`infra/platform` exists only during a session. It is a VPC with a NAT
+instance, an EKS 1.37 cluster with access entries and Pod Identity, one
+On-Demand system node for the cluster's own components, and Karpenter,
+which launches Spot `t4g.small` nodes as pods need them
+([ADR 0005](docs/adr/0005-nat-instance.md) to
+[ADR 0008](docs/adr/0008-teardown-order.md)).
+
+**What it costs.** List prices for eu-west-1, read on 8 December 2026:
+
+| Item | List price | Running |
+|---|---|---|
+| EKS control plane | $0.10 per hour | $0.10 |
+| System node, `t4g.small` On-Demand | $0.0184 per hour | $0.0184 |
+| NAT instance, `t4g.micro`, and its public IPv4 address | $0.0092 + $0.005 per hour | $0.0142 |
+| Karpenter node, `t4g.small` Spot | $0.0090 to $0.0101 per hour | about $0.0095 each |
+| gp3 disks, about 48 GB | $0.088 per GB-month | about $0.006 |
+
+About **$0.15 an hour** with one Karpenter node. Measured on 8 and 9
+December ([measurements](docs/measurements.md#m2-vpc-eks-and-karpenter-8-and-9-december-2026)):
+a deploy takes 11 to 12 minutes, most of it the control plane; a pending
+pod gets a new Spot node and is Ready in 35 to 38 s; a clean destroy takes
+6 minutes.
+
+**Running a session**, after the account root:
+
+```sh
+export AWS_PROFILE=<profile>
+bash scripts/platform.sh deploy 3      # expires in 3 hours; the reaper deletes it after that
+bash scripts/platform.sh status
+bash scripts/platform.sh extend 2      # move the expiry to 2 hours from now
+bash scripts/platform.sh destroy       # load balancers, Karpenter's nodes, terraform destroy, leftover check
 ```
 
 ## Decisions

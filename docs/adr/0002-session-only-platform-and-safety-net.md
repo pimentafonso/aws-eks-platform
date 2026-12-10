@@ -121,4 +121,33 @@ cluster, controller load balancers, RDS) are tested only against moto so
 far, and moto missed real problems in the lab twice. The test that counts
 is M2's forgotten cluster.
 
-To be completed after the M2 reaper test.
+**M2, 9 December 2026: a forgotten cluster**
+([report](../results/m2-session-b2-2026-12-09.md),
+[watch](../results/m2-reaper-watch-2026-12-09T0308Z.md)). A full platform
+with two Spot Karpenter nodes was deployed with a 1-hour expiry and left
+alone. The first scheduled run after expiry deleted the NAT instance, the
+node group and then the cluster; the next run terminated the Karpenter
+nodes once their cluster no longer existed. **Nothing billable was left
+17 min 25 s after expiry**, with no errors and nothing the reaper lacked
+permission for. The inherited expiry (a node takes its cluster's) and the
+hold (a running cluster keeps its nodes) worked as designed on real AWS.
+
+Two things it showed:
+
+- **The hold lasted one run too long.** The first run spent 528 of its 600
+  s waiting for the node group, deleted the cluster in its last pass, and
+  ended with the Karpenter nodes still held. They ran 7 minutes past their
+  control plane and kept EKS's cluster security group in use, so EKS left
+  it behind and it blocked the VPC's deletion. It is free, and
+  `platform.sh destroy` with the leftover check is what found it. The
+  reaper now releases a cluster's held resources in the pass that deletes
+  the cluster, with moto tests. **Retested on real AWS the same day**
+  ([B3](../results/m2-session-b3-2026-12-09.md),
+  [watch](../results/m2-reaper-watch-2026-12-09T2003Z.md)): the Karpenter
+  nodes went in the same run as the cluster delete, EKS's security group
+  went with the cluster, and the destroy needed no manual step.
+- **A run can take most of its timeout** when a node group is slow to
+  delete. If it ran out, the next run would carry on where it stopped, so
+  a slow node group costs a run, not a miss. B3 is that case: the node
+  group was still deleting at the timeout, the cluster went in the next
+  run, and nothing billable was left at +25:05 instead of +17:25.

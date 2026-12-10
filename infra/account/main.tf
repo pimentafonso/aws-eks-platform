@@ -117,6 +117,145 @@ data "aws_iam_policy_document" "workload_boundary" {
     }
   }
 
+  # --- M2: the cluster, its nodes, the VPC CNI and Karpenter (docs/adr/0006) ---
+
+  # Reads the control plane, the nodes, aws-node and Karpenter make. None of
+  # these takes a resource ARN, except the parameter, which is AWS's own.
+  statement {
+    sid = "ClusterAndNodeReads"
+    actions = [
+      "ec2:Describe*",
+      "autoscaling:DescribeAutoScalingGroups",
+      "kms:DescribeKey",
+      "eks-auth:AssumeRoleForPodIdentity",
+      "ecr:GetAuthorizationToken",
+      "ecr:BatchGetImage",
+      "ecr:GetDownloadUrlForLayer",
+      "ecr:BatchImportUpstreamImage",
+      "pricing:GetProducts",
+      "iam:ListInstanceProfiles",
+      "iam:GetInstanceProfile",
+    ]
+    resources = ["*"]
+  }
+
+  statement {
+    sid       = "PublicParameters"
+    actions   = ["ssm:GetParameter"]
+    resources = ["arn:${local.partition}:ssm:${local.region}::parameter/aws/service/*"]
+  }
+
+  statement {
+    sid       = "EcrBearerToken"
+    actions   = ["signin:CreateBearerToken"]
+    resources = ["arn:${local.partition}:signin:*:*:service-principal/ecr.amazonaws.com"]
+  }
+
+  # The VPC CNI (aws-node) adds, moves and removes secondary network
+  # interfaces and addresses on every node. It creates them without the
+  # Project tag and AWS's own CNI policy is unscoped, so these are limited to
+  # the Region and account; attaching is limited to the project's instances.
+  statement {
+    sid = "VpcCniInterfaces"
+    actions = [
+      "ec2:CreateNetworkInterface",
+      "ec2:DeleteNetworkInterface",
+      "ec2:DetachNetworkInterface",
+      "ec2:ModifyNetworkInterfaceAttribute",
+      "ec2:AssignPrivateIpAddresses",
+      "ec2:UnassignPrivateIpAddresses",
+      "ec2:AttachNetworkInterface",
+      "ec2:CreateTags",
+    ]
+    resources = [
+      "${local.ec2_arn}:network-interface/*",
+      "${local.ec2_arn}:subnet/*",
+      "${local.ec2_arn}:security-group/*",
+    ]
+  }
+
+  # Setting deleteOnTermination on an attachment is authorised against the
+  # instance as well. Without it here, M2's first session left the CNI's
+  # secondary ENIs behind when their nodes terminated, and they blocked the
+  # subnets' deletion (docs/adr/0008, How it held up).
+  statement {
+    sid       = "AttachToProjectInstances"
+    actions   = ["ec2:AttachNetworkInterface", "ec2:ModifyNetworkInterfaceAttribute"]
+    resources = ["${local.ec2_arn}:instance/*"]
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/Project"
+      values   = [var.project_tag]
+    }
+  }
+
+  # Karpenter launches instances only with the Project tag in the request,
+  # so everything it creates is the reaper's to delete.
+  statement {
+    sid     = "LaunchWithSharedResources"
+    actions = ["ec2:RunInstances", "ec2:CreateFleet"]
+    resources = [
+      "arn:${local.partition}:ec2:${local.region}::image/*",
+      "arn:${local.partition}:ec2:${local.region}::snapshot/*",
+      "${local.ec2_arn}:security-group/*",
+      "${local.ec2_arn}:subnet/*",
+      "${local.ec2_arn}:capacity-reservation/*",
+      "${local.ec2_arn}:placement-group/*",
+    ]
+  }
+
+  statement {
+    sid     = "CreateOnlyProjectNodes"
+    actions = ["ec2:RunInstances", "ec2:CreateFleet", "ec2:CreateLaunchTemplate", "ec2:CreateTags"]
+    resources = [
+      "${local.ec2_arn}:fleet/*",
+      "${local.ec2_arn}:instance/*",
+      "${local.ec2_arn}:volume/*",
+      "${local.ec2_arn}:network-interface/*",
+      "${local.ec2_arn}:launch-template/*",
+      "${local.ec2_arn}:spot-instances-request/*",
+    ]
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/Project"
+      values   = [var.project_tag]
+    }
+  }
+
+  statement {
+    sid = "UseAndRemoveOnlyProjectNodes"
+    actions = [
+      "ec2:RunInstances",
+      "ec2:CreateFleet",
+      "ec2:CreateTags",
+      "ec2:RebootInstances",
+      "ec2:DeleteLaunchTemplate",
+    ]
+    resources = ["${local.ec2_arn}:instance/*", "${local.ec2_arn}:launch-template/*"]
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/Project"
+      values   = [var.project_tag]
+    }
+  }
+
+  statement {
+    sid       = "PassOnlyProjectRolesToEc2"
+    actions   = ["iam:PassRole"]
+    resources = ["arn:${local.partition}:iam::${local.account_id}:role/${var.prefix}-*"]
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PassedToService"
+      values   = ["ec2.amazonaws.com"]
+    }
+  }
+
+  statement {
+    sid       = "ProjectInterruptionQueues"
+    actions   = ["sqs:DeleteMessage", "sqs:GetQueueUrl", "sqs:ReceiveMessage"]
+    resources = ["arn:${local.partition}:sqs:${local.region}:${local.account_id}:${var.prefix}*"]
+  }
+
   statement {
     sid       = "PublishAlerts"
     actions   = ["sns:Publish"]

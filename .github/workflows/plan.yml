@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "infra/**"
+      - "k8s/platform/**"
       - "scripts/lib.sh"
       - "src/reaper/**"
       - ".github/workflows/plan.yml"
@@ -29,8 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # infra/platform joins in M2.
-        root: [account]
+        root: [account, platform]
     env:
       ROOT: ${{ matrix.root }}
       AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
@@ -63,6 +63,12 @@ jobs:
           args=()
           if [ "$ROOT" = account ]; then
             args+=(-var="state_bucket=${AWS_ACCOUNT_ID}-eksp-tfstate" -var="alert_email=${ALERT_EMAIL}")
+          else
+            # Any valid session values: with no session running the state is
+            # empty and the plan shows the whole platform. The API range is a
+            # documentation address (RFC 5737), never applied.
+            args+=(-var="expires_at=$(date -u -d '+1 hour' +%Y-%m-%dT%H:%M:%SZ)"
+              -var='api_allowed_cidrs=["192.0.2.1/32"]')
           fi
           set +e
           terraform -chdir="infra/${ROOT}" plan -input=false -lock=false -no-color \
